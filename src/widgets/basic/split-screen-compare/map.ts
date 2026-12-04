@@ -1,16 +1,25 @@
 import * as mars3d from "mars3d"
 import { installMarsLogoPrimitiveGuard, sweepMarsLogoPrimitives } from "@mars/components/mars-work/branding"
+import { listComparableTaskLayers, type ComparableTaskLayer, type LayerShowSnapshot } from "./task-layers"
 
-const Cesium: any = (mars3d as any).Cesium
+const RIGHT_CLONE_PREFIX = "split-compare-right-"
+
+type LayerSnapshot = {
+  show: boolean
+  opacity: number
+}
 
 let map: mars3d.Map | null = null
 let mapCompare: any = null
 let compareContainerEl: HTMLElement | null = null
-let leftImagery: any | null = null
-let rightImagery: any | null = null
 let splitPosition = 0.5
 let dualViewMode = false
 let stopCompareLogoGuard: (() => void) | null = null
+let visibilitySnapshot: Map<string, LayerSnapshot> | null = null
+let leftLayerId: string | null = null
+let rightLayerId: string | null = null
+let rightClone: any | null = null
+let applyingExclusive = false
 
 /** 双视图时将 locationBar 挂到公共父容器，避免只落在左侧视图内 */
 let locationBarOriginalParent: HTMLElement | null = null
@@ -20,6 +29,126 @@ let locationBarPinnedEl: HTMLElement | null = null
 export function onMounted(mapInstance: mars3d.Map): void {
   map = mapInstance
   applySplitPosition()
+}
+
+function collectBasemapIds(): Set<string> {
+  const ids = new Set<string>()
+  let basemaps: any[] = []
+  try {
+    basemaps = map?.getBasemaps?.(true) || map?.getBasemaps?.() || []
+  } catch {
+    basemaps = []
+  }
+  const walk = (layer: any) => {
+    const id = String(layer?.id ?? "")
+    if (id) {
+      ids.add(id)
+    }
+    const children = layer?.getLayers?.() || layer?.layers
+    if (Array.isArray(children)) {
+      children.forEach(walk)
+    }
+  }
+  basemaps.forEach(walk)
+  return ids
+}
+
+function isBasemapLayer(layer: any, basemapIds: Set<string>): boolean {
+  const id = String(layer?.id ?? "")
+  return basemapIds.has(id) || !!(layer?.options?.basemap || layer?.isBasemap || layer?.options?.isBasemap)
+}
+
+function layerIdOf(layer: any): string {
+  return String(layer?.id ?? "")
+}
+
+function findLayerById(id: string | number): any | null {
+  if (!map || id === undefined || id === null || id === "") {
+    return null
+  }
+  try {
+    const direct = map.getLayerById?.(id as any)
+    if (direct) {
+      return direct
+    }
+    const numeric = Number(id)
+    if (!Number.isNaN(numeric)) {
+      return map.getLayerById?.(numeric as any) || null
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+/**
+ * 与当前任务目录同一个图层树。
+ * getLayers 只传 basemaps:false 时，默认会漏掉配置中的系统图层，以及分组内的成果图层。
+ */
+export function listMapLayers(): any[] {
+  if (!map) {
+    return []
+  }
+  const merged: any[] = []
+  const seen = new Set<string>()
+  const push = (layer: any) => {
+    const id = layerIdOf(layer)
+    if (!layer || !id || seen.has(id) || id.startsWith(RIGHT_CLONE_PREFIX)) {
+      return
+    }
+    seen.add(id)
+    merged.push(layer)
+  }
+
+  try {
+    const listed = map.getLayers?.({ basemaps: false, layers: true, childs: true } as any) || []
+    listed.forEach(push)
+  } catch {
+    try {
+      const listed = map.getLayers?.() || []
+      listed.forEach(push)
+    } catch {
+      // 图层树仍然可以补齐
+    }
+  }
+
+  try {
+    const tree = map.getLayrsTree?.({ basemaps: false, childs: true } as any)
+    const nodes = Array.isArray(tree?.list) ? tree.list : []
+    nodes.forEach((node: any) => {
+      const id = layerIdOf(node)
+      if (!id || seen.has(id)) {
+        return
+      }
+      push(findLayerById(node.id) || node)
+    })
+  } catch {
+    // 扁平列表已经可用时，树读取失败不影响导入图层
+  }
+
+  const basemapIds = collectBasemapIds()
+  return merged.filter((layer) => !isBasemapLayer(layer, basemapIds))
+}
+
+/** 与当前任务同源。分屏期间用打开前的可见性，避免临时隐藏把名单清空。 */
+export function listLayersForCompare(): ComparableTaskLayer[] {
+  if (visibilitySnapshot) {
+    for (const layer of listMapLayers()) {
+      const id = String(layer?.id ?? "")
+      if (!id || visibilitySnapshot.has(id) || id.startsWith(RIGHT_CLONE_PREFIX)) {
+        continue
+      }
+      visibilitySnapshot.set(id, {
+        show: layer?.show !== false,
+        opacity: typeof layer?.opacity === "number" ? layer.opacity : 1
+      })
+    }
+    applyExclusiveVisibility()
+  }
+  const shown: LayerShowSnapshot | undefined = visibilitySnapshot
+    ? new Map(Array.from(visibilitySnapshot, ([id, value]) => [id, value.show]))
+    : undefined
+  return listComparableTaskLayers(listMapLayers(), shown)
 }
 
 export function onUnmounted(): void {
@@ -39,14 +168,18 @@ export function getSplitPosition(): number {
 
 export function setDualViewMode(enabled: boolean): void {
   if (dualViewMode === enabled) {
+    if (enabled) {
+      ensureExclusive()
+    }
     applySplitPosition()
     return
   }
   dualViewMode = enabled
   if (enabled) {
     ensureMapCompare()
+    ensureExclusive()
   } else {
-    clearCompareLayers()
+    releaseExclusive()
     destroyMapCompare()
   }
   applySplitPosition()
@@ -69,52 +202,248 @@ export function resizeMapView(): void {
   }
 }
 
-export function loadLeftLayer(id: string, collectionId: string, itemId: string, tileUrl?: string, opacity01 = 1): boolean {
-  return loadSide("left", id, collectionId, itemId, tileUrl, opacity01)
+export function loadLeftLayer(id: string, opacity01 = 1): boolean {
+  if (!map || !findMainLayer(id)) {
+    return false
+  }
+  ensureExclusive()
+  leftLayerId = String(id)
+  applyExclusiveVisibility()
+  setLayerOpacity("left", opacity01)
+  map.scene?.requestRender?.()
+  return true
 }
 
-export function loadRightLayer(id: string, collectionId: string, itemId: string, tileUrl?: string, opacity01 = 1): boolean {
-  return loadSide("right", id, collectionId, itemId, tileUrl, opacity01)
+export function loadRightLayer(id: string, opacity01 = 1): boolean {
+  if (!map || !findMainLayer(id)) {
+    return false
+  }
+  ensureExclusive()
+  ensureMapCompare()
+  if (!mapCompare?.mapEx) {
+    return false
+  }
+  rightLayerId = String(id)
+  return mountRightClone(opacity01)
 }
 
 export function setLayerOpacity(side: "left" | "right", opacity01: number): void {
-  const layer = side === "left" ? leftImagery : rightImagery
+  const opacity = clamp01(opacity01)
+  const layer = side === "left" ? findMainLayer(leftLayerId) : rightClone
   if (!layer) {
     return
   }
   try {
-    layer.alpha = clamp01(opacity01)
+    layer.opacity = opacity
     getViewerForSide(side)?.scene?.requestRender?.()
   } catch {
   }
 }
 
 export function clearCompareLayers(): void {
-  removeSideLayer("left")
-  removeSideLayer("right")
+  leftLayerId = null
+  rightLayerId = null
+  removeRightClone()
+  if (dualViewMode && visibilitySnapshot) {
+    applyExclusiveVisibility()
+  }
   applySplitPosition()
 }
 
 export function clearSideLayer(side: "left" | "right"): void {
-  removeSideLayer(side)
+  if (side === "left") {
+    leftLayerId = null
+    if (visibilitySnapshot) {
+      applyExclusiveVisibility()
+    }
+  } else {
+    rightLayerId = null
+    removeRightClone()
+  }
   applySplitPosition()
 }
 
-function removeSideLayer(side: "left" | "right"): void {
-  const viewer = getViewerForSide(side)
-  const layer = side === "left" ? leftImagery : rightImagery
+function findMainLayer(id: string | null): any | null {
+  if (!map || !id) {
+    return null
+  }
+  try {
+    const direct = map.getLayerById?.(id as any)
+    if (direct) {
+      return direct
+    }
+    const numeric = Number(id)
+    if (!Number.isNaN(numeric)) {
+      return map.getLayerById?.(numeric as any) || null
+    }
+  } catch {
+    return null
+  }
+  return null
+}
 
-  if (viewer && layer) {
+function ensureExclusive(): void {
+  if (!map || visibilitySnapshot) {
+    return
+  }
+  const snap = new Map<string, LayerSnapshot>()
+  for (const layer of listMapLayers()) {
+    const id = String(layer?.id ?? "")
+    if (!id || id.startsWith(RIGHT_CLONE_PREFIX)) {
+      continue
+    }
+    snap.set(id, {
+      show: layer?.show !== false,
+      opacity: typeof layer?.opacity === "number" ? layer.opacity : 1
+    })
+  }
+  visibilitySnapshot = snap
+  applyExclusiveVisibility()
+}
+
+function ancestorIds(layerId: string): Set<string> {
+  const ids = new Set<string>([layerId])
+  const byId = new Map<string, any>()
+  listMapLayers().forEach((layer) => {
+    const id = String(layer?.id ?? "")
+    if (id) {
+      byId.set(id, layer)
+    }
+  })
+  let parentId = byId.get(layerId)?.pid ?? byId.get(layerId)?.options?.pid
+  for (let i = 0; i < 20 && parentId !== undefined && parentId !== null && String(parentId) !== ""; i++) {
+    const key = String(parentId)
+    if (ids.has(key)) {
+      break
+    }
+    ids.add(key)
+    const parent = byId.get(key)
+    if (!parent) {
+      break
+    }
+    parentId = parent?.pid ?? parent?.options?.pid
+  }
+  return ids
+}
+
+/** 左侧只显示选中的那一条（及其父分组），避免和当前任务里的其他图层叠在一起。 */
+function applyExclusiveVisibility(): void {
+  if (!visibilitySnapshot || applyingExclusive) {
+    return
+  }
+  applyingExclusive = true
+  let changed = false
+  try {
+    const showIds = leftLayerId ? ancestorIds(leftLayerId) : new Set<string>()
+    for (const layer of listMapLayers()) {
+      const id = String(layer?.id ?? "")
+      if (!id || !visibilitySnapshot.has(id)) {
+        continue
+      }
+      const shouldShow = showIds.has(id)
+      if (layer.show !== shouldShow) {
+        layer.show = shouldShow
+        changed = true
+      }
+    }
+  } finally {
+    applyingExclusive = false
+  }
+  if (changed) {
+    notifyLayersChanged()
+  }
+}
+
+function restoreVisibility(): void {
+  if (!visibilitySnapshot) {
+    return
+  }
+  const snap = visibilitySnapshot
+  visibilitySnapshot = null
+  for (const layer of listMapLayers()) {
+    const id = String(layer?.id ?? "")
+    const saved = snap.get(id)
+    if (!saved) {
+      continue
+    }
     try {
-      viewer.imageryLayers.remove(layer, true)
+      if (layer.show !== saved.show) {
+        layer.show = saved.show
+      }
+      if (typeof layer.opacity === "number" && layer.opacity !== saved.opacity) {
+        layer.opacity = saved.opacity
+      }
     } catch {
     }
   }
+  notifyLayersChanged()
+}
 
-  if (side === "left") {
-    leftImagery = null
-  } else {
-    rightImagery = null
+function notifyLayersChanged(): void {
+  if (typeof window === "undefined") {
+    return
+  }
+  window.dispatchEvent(new CustomEvent("mars3d_layersChanged"))
+}
+
+function releaseExclusive(): void {
+  leftLayerId = null
+  rightLayerId = null
+  removeRightClone()
+  restoreVisibility()
+}
+
+function removeRightClone(): void {
+  if (!rightClone) {
+    return
+  }
+  try {
+    rightClone.remove?.(true)
+  } catch {
+    try {
+      mapCompare?.mapEx?.removeLayer?.(rightClone, true)
+    } catch {
+    }
+  }
+  rightClone = null
+}
+
+function mountRightClone(opacity01: number): boolean {
+  const source = findMainLayer(rightLayerId)
+  const targetMap = mapCompare?.mapEx
+  if (!source || !targetMap) {
+    return false
+  }
+  removeRightClone()
+  let json: any = null
+  try {
+    json = typeof source.toJSON === "function" ? source.toJSON() : null
+  } catch {
+    json = null
+  }
+  if (!json || typeof json !== "object") {
+    json = { ...(source.options || {}) }
+  }
+  json.type = json.type || source.type
+  json.name = json.name || source.name
+  json.id = `${RIGHT_CLONE_PREFIX}${source.id}`
+  json.show = true
+  json.flyTo = false
+  json.opacity = clamp01(opacity01)
+  delete json.pid
+  try {
+    const created = mars3d.LayerUtil.create(json)
+    targetMap.addLayer(created)
+    rightClone = created
+    try {
+      created.opacity = clamp01(opacity01)
+    } catch {
+    }
+    targetMap.scene?.requestRender?.()
+    return true
+  } catch {
+    rightClone = null
+    return false
   }
 }
 
@@ -326,51 +655,6 @@ function resetSceneSplit(viewer: any | null): void {
   try {
     viewer.scene.splitPosition = 1
   } catch {
-  }
-}
-
-function loadSide(side: "left" | "right", id: string, collectionId: string, itemId: string, tileUrl?: string, opacity01 = 1): boolean {
-  if (!map || !Cesium) {
-    return false
-  }
-
-  if (dualViewMode) {
-    ensureMapCompare()
-  }
-
-  const viewer = getViewerForSide(side)
-  if (!viewer) {
-    return false
-  }
-
-  try {
-    const url = tileUrl || `/api/titiler/collections/${encodeURIComponent(collectionId)}/items/${encodeURIComponent(itemId)}/tiles/WebMercatorQuad/{z}/{x}/{y}`
-    const levelMatch = /Level(\d+)/.exec(url)
-    const provider = new Cesium.UrlTemplateImageryProvider({
-      url,
-      tilingScheme: new Cesium.WebMercatorTilingScheme(),
-      maximumLevel: levelMatch ? Number(levelMatch[1]) : 18
-    })
-    const imageryLayer = viewer.imageryLayers.addImageryProvider(provider)
-    if (!dualViewMode) {
-      imageryLayer.splitDirection =
-        side === "left" ? Cesium.ImagerySplitDirection.LEFT : Cesium.ImagerySplitDirection.RIGHT
-    }
-    imageryLayer.alpha = clamp01(opacity01)
-    imageryLayer._kshId = String(id || "")
-
-    removeSideLayer(side)
-
-    if (side === "left") {
-      leftImagery = imageryLayer
-    } else {
-      rightImagery = imageryLayer
-    }
-
-    applySplitPosition()
-    return true
-  } catch {
-    return false
   }
 }
 

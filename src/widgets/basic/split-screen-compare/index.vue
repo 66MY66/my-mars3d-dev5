@@ -4,48 +4,21 @@
     v-bind="$attrs"
     title="分屏对比"
     icon="column"
-    :custom-class="dialogCustomClass"
-    :draggable="!isBottomDocked"
-    :width="dialogWidth"
-    :height="dialogHeight"
-    :min-width="dialogMinWidth"
-    :min-height="dialogMinHeight"
-    :handles="dialogHandles"
+    custom-class="split-compare-panel split-compare-panel--bottom-dock"
+    :draggable="false"
+    width="100%"
+    :handles="false"
     :persist-layout="false"
-    :position="dialogPosition"
+    :position="{ left: 0, bottom: 0, right: 0 }"
     v-model:visible="dialogVisible"
-    @move="handleDialogMove"
-    @resize="handleDialogResize"
     @closed="handleClose"
   >
     <template #headerRight>
       <!-- 实时演示：提示移至标题栏并相对弹窗居中，样式与原提示一致 -->
-      <div v-if="isBottomDocked" class="header-dock-tip" aria-hidden="true">
+      <div class="header-dock-tip" aria-hidden="true">
         拖动滑块或中间分割线调整左右视图大小
       </div>
       <div class="panel-toolbar">
-        <button
-          type="button"
-          class="panel-toolbar-btn"
-          :class="{ 'is-active': isBottomDocked }"
-          title="实时演示"
-          aria-label="实时演示"
-          @mousedown.stop
-          @click="toggleLiveDemo"
-        >
-          <mars-icon icon="eyes" width="16" />
-        </button>
-        <!-- 仅实时演示态展示；图标与侧栏「时间轴演化」一致（Play），暂不接功能 -->
-        <button
-          v-if="isBottomDocked"
-          type="button"
-          class="panel-toolbar-btn"
-          title="时间轴演示"
-          aria-label="时间轴演示"
-          @mousedown.stop
-        >
-          <mars-icon icon="play" width="16" />
-        </button>
         <button
           type="button"
           class="panel-toolbar-btn"
@@ -75,8 +48,8 @@
       </div>
     </template>
 
-    <div class="panel-body" :class="{ 'panel-body--dock': isBottomDocked }">
-      <div class="split-slider-section" :class="{ 'split-slider-section--dock': isBottomDocked }">
+    <div class="panel-body panel-body--dock">
+      <div class="split-slider-section split-slider-section--dock">
         <div class="slider-wrapper">
           <span class="split-pos-label">分屏位置</span>
           <span class="label-left">左</span>
@@ -90,37 +63,29 @@
           />
           <span class="label-right">右</span>
         </div>
-        <div v-if="!isBottomDocked" class="slider-tip">拖动滑块调整左右分屏比例</div>
       </div>
 
-      <div class="layer-section layer-section--left" :class="{ 'layer-section--dock': isBottomDocked }">
+      <div class="layer-section layer-section--left layer-section--dock">
         <div class="layer-control">
           <span class="layer-side-label">左侧影像</span>
           <a-select
-            v-model:value="leftCollection"
+            v-model:value="leftLayerId"
             class="split-compare-select"
-            placeholder="当前任务"
+            popup-class-name="split-compare-select-dropdown"
+            :placeholder="layerPlaceholder"
+            :title="layerPlaceholder"
             size="small"
-            :loading="loadingCollections"
             allow-clear
-            @change="handleLeftCollectionChange"
+            @change="handleLeftLayerChange"
           >
-            <a-select-option v-for="c in collections" :key="c.id" :value="c.id">
-              {{ c.title || c.id }}
-            </a-select-option>
-          </a-select>
-          <a-select
-            v-model:value="leftItem"
-            class="split-compare-select"
-            placeholder="图层"
-            size="small"
-            :loading="loadingLeftItems"
-            :disabled="!leftCollection"
-            allow-clear
-            @change="handleLeftItemChange"
-          >
-            <a-select-option v-for="item in leftItems" :key="item.id" :value="item.id">
-              {{ item.properties.title || item.id }}
+            <a-select-option
+              v-for="layer in taskLayers"
+              :key="layer.id"
+              :value="layer.id"
+              :title="layer.name"
+              :disabled="layer.id === rightLayerId"
+            >
+              {{ layer.name }}
             </a-select-option>
           </a-select>
         </div>
@@ -134,39 +99,29 @@
             @change="handleLeftOpacityChange"
           />
         </div>
-        <div v-if="leftCollection && !loadingLeftItems && leftItems.length === 0" class="empty-hint">
-          <a-empty description="该数据集无可用影像" :image-style="{ height: '44px' }" />
-        </div>
       </div>
 
-      <div class="layer-section layer-section--right" :class="{ 'layer-section--dock': isBottomDocked }">
+      <div class="layer-section layer-section--right layer-section--dock">
         <div class="layer-control">
           <span class="layer-side-label">右侧影像</span>
           <a-select
-            v-model:value="rightCollection"
+            v-model:value="rightLayerId"
             class="split-compare-select"
-            placeholder="当前任务"
+            popup-class-name="split-compare-select-dropdown"
+            :placeholder="layerPlaceholder"
+            :title="layerPlaceholder"
             size="small"
-            :loading="loadingCollections"
             allow-clear
-            @change="handleRightCollectionChange"
+            @change="handleRightLayerChange"
           >
-            <a-select-option v-for="c in collections" :key="c.id" :value="c.id">
-              {{ c.title || c.id }}
-            </a-select-option>
-          </a-select>
-          <a-select
-            v-model:value="rightItem"
-            class="split-compare-select"
-            placeholder="图层"
-            size="small"
-            :loading="loadingRightItems"
-            :disabled="!rightCollection"
-            allow-clear
-            @change="handleRightItemChange"
-          >
-            <a-select-option v-for="item in rightItems" :key="item.id" :value="item.id">
-              {{ item.properties.title || item.id }}
+            <a-select-option
+              v-for="layer in taskLayers"
+              :key="layer.id"
+              :value="layer.id"
+              :title="layer.name"
+              :disabled="layer.id === leftLayerId"
+            >
+              {{ layer.name }}
             </a-select-option>
           </a-select>
         </div>
@@ -180,39 +135,18 @@
             @change="handleRightOpacityChange"
           />
         </div>
-        <div v-if="rightCollection && !loadingRightItems && rightItems.length === 0" class="empty-hint">
-          <a-empty description="该数据集无可用影像" :image-style="{ height: '44px' }" />
-        </div>
-      </div>
-
-      <div v-if="!isBottomDocked" class="tip-section">
-        <a-alert type="info" show-icon>
-          <template #message>
-            选择两个影像进行分屏对比，拖动滑块可调整对比区域
-          </template>
-        </a-alert>
       </div>
     </div>
-
-    <template v-if="!isBottomDocked" #footer>
-      <div class="panel-footer">
-        <span class="status-text">
-          {{ layerStatusText }}
-        </span>
-      </div>
-    </template>
   </mars-dialog>
 
   <teleport v-if="dialogVisible" to="#mars-main-view">
     <div
       ref="mapOverlayEl"
       class="split-compare-map-overlay"
-      :class="{ 'split-compare-map-overlay--floating': !isBottomDocked }"
       :style="mapOverlayStyle"
     >
       <!-- 分割线仅在实时演示模式下显示，可左右拖动 -->
       <div
-        v-if="isBottomDocked"
         class="split-divider"
         :class="{ 'is-dragging': isDraggingSplit }"
         title="拖动调整左右视图大小"
@@ -225,23 +159,13 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue"
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 import { $message } from "@mars/components/mars-ui/index"
 import useLifecycle from "@mars/common/uses/use-lifecycle"
 import { useWidget } from "@mars/common/store/widget"
 import * as mapWork from "./map"
-import { POPUP_PANEL_RESIZE_HANDLES } from "@mars/common/constants/popup-resize-handles"
-import { eoapiGet } from "../dataset-repository/services/eoapi-client"
-import { getCollection, getItems, getLocalManifests } from "../dataset-repository/services/eoapi-datasets"
-import { StacCollection, StacItem, StacItemsResponse, StacCollectionsResponse } from "../dataset-repository/types/eoapi-types"
-import { resolveCompareTileUrl } from "./compare-tile-url"
-import { hasDisplayImagery, keepCollectionsWithSample } from "../imagery-catalog"
-import {
-  getLayerStatusText,
-  isSameImageSelection,
-  SPLIT_COMPARE_FAILURE_TEXT,
-  SPLIT_COMPARE_SAME_IMAGE_TEXT
-} from "./status"
+import type { ComparableTaskLayer } from "./task-layers"
+import { SPLIT_COMPARE_FAILURE_TEXT, SPLIT_COMPARE_SAME_IMAGE_TEXT } from "./status"
 
 const props = withDefaults(
   defineProps<{
@@ -261,93 +185,15 @@ const { disable } = useWidget()
 const dialogVisible = ref(!!props.visible)
 const floatingPanelMountKey = ref(0)
 const sliderValue = ref(50)
-const isBottomDocked = ref(false)
 
 const STORAGE_KEY = "ksh003_split_compare_state_v1"
 const TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-/** 浮动弹窗固定宽度；初始高度按当前面板内容完整展示估算 */
-const FLOATING_PANEL_WIDTH = 480
-const FLOATING_PANEL_INITIAL_HEIGHT = 540
-/** 最小高度：标题栏 + 底部状态栏（内容区可缩至 0） */
-const FLOATING_PANEL_MIN_HEIGHT = 88
-
-type PanelPosition = { left?: number; top?: number; right?: number; bottom?: number }
-
-type SavedFloatingPanel = {
-  width: number
-  height: number
-  position: PanelPosition
-}
-
-function getMapWrapperSize() {
-  const el = document.getElementById("mars-main-view")
-  return {
-    width: el?.offsetWidth || window.innerWidth || 1200,
-    height: el?.offsetHeight || window.innerHeight || 800
-  }
-}
-
-function getCenteredPanelLayout() {
-  if (typeof window === "undefined") {
-    return {
-      width: FLOATING_PANEL_WIDTH,
-      height: FLOATING_PANEL_INITIAL_HEIGHT,
-      position: { left: 200, top: 120 } as PanelPosition
-    }
-  }
-  const { width: viewW, height: viewH } = getMapWrapperSize()
-  const width = FLOATING_PANEL_WIDTH
-  const height = FLOATING_PANEL_INITIAL_HEIGHT
-  const left = Math.max(12, Math.round((viewW - width) / 2))
-  const top = Math.max(12, Math.round((viewH - height) / 2))
-  return { width, height, position: { left, top } as PanelPosition }
-}
-
-function getDefaultPanelLayout() {
-  return getCenteredPanelLayout()
-}
-
-const defaultPanelLayout = getDefaultPanelLayout()
-const panelState = reactive({
-  width: defaultPanelLayout.width,
-  height: defaultPanelLayout.height,
-  position: defaultPanelLayout.position as PanelPosition
-})
-
-const savedFloatingPanel = ref<SavedFloatingPanel | null>(null)
-
-const collections = ref<StacCollection[]>([])
-const loadingCollections = ref(false)
-
-const leftCollection = ref<string | undefined>(undefined)
-const leftItems = ref<StacItem[]>([])
-const loadingLeftItems = ref(false)
-const leftItem = ref<string | undefined>(undefined)
+const taskLayers = ref<ComparableTaskLayer[]>([])
+const leftLayerId = ref<string | undefined>(undefined)
+const rightLayerId = ref<string | undefined>(undefined)
 const leftOpacity = ref(100)
-
-const rightCollection = ref<string | undefined>(undefined)
-const rightItems = ref<StacItem[]>([])
-const loadingRightItems = ref(false)
-const rightItem = ref<string | undefined>(undefined)
 const rightOpacity = ref(100)
-
-const dialogCustomClass = computed(() =>
-  isBottomDocked.value ? "split-compare-panel split-compare-panel--bottom-dock" : "split-compare-panel split-compare-panel--floating"
-)
-
-const dialogPosition = computed(() => {
-  if (isBottomDocked.value) {
-    return { left: 0, bottom: 0, right: 0 } as PanelPosition
-  }
-  return panelState.position
-})
-
-const dialogWidth = computed(() => (isBottomDocked.value ? "100%" : panelState.width))
-const dialogHeight = computed(() => (isBottomDocked.value ? undefined : panelState.height))
-const dialogMinWidth = computed(() => (isBottomDocked.value ? undefined : FLOATING_PANEL_WIDTH))
-const dialogMinHeight = computed(() => (isBottomDocked.value ? undefined : FLOATING_PANEL_MIN_HEIGHT))
-const dialogHandles = computed(() => (isBottomDocked.value ? false : [...POPUP_PANEL_RESIZE_HANDLES]))
 
 const dockPanelHeight = ref(220)
 const mapOverlayEl = ref<HTMLElement | null>(null)
@@ -355,67 +201,18 @@ const isDraggingSplit = ref(false)
 
 const mapOverlayStyle = computed(() => ({
   "--split-compare-position": `${sliderValue.value}%`,
-  "--split-compare-dock-height": isBottomDocked.value ? `${dockPanelHeight.value}px` : "0px"
+  "--split-compare-dock-height": `${dockPanelHeight.value}px`
 }))
 
 let dockResizeObserver: ResizeObserver | null = null
 
 const hasLayers = computed(() => {
-  return leftItem.value || rightItem.value
+  return leftLayerId.value || rightLayerId.value
 })
 
-const layerStatusText = computed(() => {
-  return getLayerStatusText({
-    loading: loadingCollections.value || loadingLeftItems.value || loadingRightItems.value,
-    leftLoaded: !!leftItem.value,
-    rightLoaded: !!rightItem.value
-  })
+const layerPlaceholder = computed(() => {
+  return taskLayers.value.length > 0 ? "当前任务" : "当前任务暂无可用影像图层"
 })
-
-function applyCenteredLayout() {
-  const defaults = getCenteredPanelLayout()
-  panelState.width = defaults.width
-  panelState.height = defaults.height
-  panelState.position = { ...defaults.position }
-}
-
-function getFloatingDialogEl(): HTMLElement | null {
-  return document.querySelector(".split-compare-panel--floating.mars-dialog") as HTMLElement | null
-}
-
-/** 同步浮动弹窗布局到 panelState（保留用户拉伸后的宽高） */
-function syncFloatingDialogLayout() {
-  if (isBottomDocked.value) {
-    return
-  }
-  const el = getFloatingDialogEl()
-  if (!el) {
-    return
-  }
-  const left = Number(panelState.position.left)
-  const top = Number(panelState.position.top)
-  if (Number.isFinite(left)) {
-    el.style.left = `${left}px`
-  }
-  if (Number.isFinite(top)) {
-    el.style.top = `${top}px`
-  }
-  el.style.right = ""
-  el.style.bottom = ""
-  const width = Math.max(FLOATING_PANEL_WIDTH, Number(panelState.width) || FLOATING_PANEL_WIDTH)
-  const height = Math.max(FLOATING_PANEL_MIN_HEIGHT, Number(panelState.height) || FLOATING_PANEL_INITIAL_HEIGHT)
-  panelState.width = width
-  panelState.height = height
-  el.style.width = `${width}px`
-  el.style.height = `${height}px`
-}
-
-function applyFloatingPanelLayout() {
-  applyCenteredLayout()
-  nextTick(() => {
-    syncFloatingDialogLayout()
-  })
-}
 
 function getMapRootEl(): HTMLElement | null {
   return document.getElementById("mars-main-view")
@@ -435,16 +232,11 @@ function updateMapSplitLayout() {
   root.classList.add("split-compare-active")
   root.style.setProperty("--split-compare-position", `${sliderValue.value}%`)
 
-  if (isBottomDocked.value) {
-    root.classList.add("split-compare-dock-active")
-    const dockEl = document.querySelector(".split-compare-panel--bottom-dock") as HTMLElement | null
-    if (dockEl) {
-      dockPanelHeight.value = dockEl.offsetHeight
-      root.style.setProperty("--split-compare-dock-height", `${dockEl.offsetHeight}px`)
-    }
-  } else {
-    root.classList.remove("split-compare-dock-active")
-    root.style.setProperty("--split-compare-dock-height", "0px")
+  root.classList.add("split-compare-dock-active")
+  const dockEl = document.querySelector(".split-compare-panel--bottom-dock") as HTMLElement | null
+  if (dockEl) {
+    dockPanelHeight.value = dockEl.offsetHeight
+    root.style.setProperty("--split-compare-dock-height", `${dockEl.offsetHeight}px`)
   }
 
   mapWork.setDualViewMode(true)
@@ -454,7 +246,7 @@ function updateMapSplitLayout() {
 
 function bindDockResizeObserver() {
   unbindDockResizeObserver()
-  if (!isBottomDocked.value || typeof ResizeObserver === "undefined") {
+  if (typeof ResizeObserver === "undefined") {
     return
   }
   const dockEl = document.querySelector(".split-compare-panel--bottom-dock") as HTMLElement | null
@@ -528,50 +320,16 @@ function updateSplitFromClientX(clientX: number) {
   applySplitPercent(percent, false)
 }
 
-function toggleLiveDemo() {
-  if (isBottomDocked.value) {
-    isBottomDocked.value = false
-    if (savedFloatingPanel.value) {
-      panelState.width = Math.max(FLOATING_PANEL_WIDTH, savedFloatingPanel.value.width)
-      panelState.height = Math.max(FLOATING_PANEL_MIN_HEIGHT, savedFloatingPanel.value.height)
-      panelState.position = { ...savedFloatingPanel.value.position }
-    } else {
-      applyCenteredLayout()
-    }
-    $message("已退出实时演示")
-  } else {
-    persistDialogBox()
-    savedFloatingPanel.value = {
-      width: Math.max(FLOATING_PANEL_WIDTH, Number(panelState.width) || FLOATING_PANEL_WIDTH),
-      height: Math.max(FLOATING_PANEL_MIN_HEIGHT, Number(panelState.height)),
-      position: { ...panelState.position }
-    }
-    isBottomDocked.value = true
-    $message("已进入实时演示")
-  }
-  persistStateToStorage()
-  nextTick(() => {
-    bindPanelFrontListener()
-    if (!isBottomDocked.value) {
-      syncFloatingDialogLayout()
-    }
-    updateMapSplitLayout()
-    bindDockResizeObserver()
-  })
-}
-
 watch(
   () => props.visible,
   (value, prev) => {
     dialogVisible.value = !!value
     if (value) {
-      isBottomDocked.value = false
-      applyFloatingPanelLayout()
+      refreshTaskLayers()
       if (prev === false) {
         floatingPanelMountKey.value += 1
       }
       nextTick(() => {
-        syncFloatingDialogLayout()
         updateMapSplitLayout()
         bindDockResizeObserver()
       })
@@ -591,31 +349,22 @@ watch(dialogVisible, (value) => {
   }
 })
 
-watch(isBottomDocked, () => {
-  nextTick(() => {
-    updateMapSplitLayout()
-    bindDockResizeObserver()
-  })
-})
-
 watch(sliderValue, () => {
   if (dialogVisible.value) {
     applySplitPercent(sliderValue.value, false)
   }
 })
 
-onMounted(async () => {
-  isBottomDocked.value = false
-  applyFloatingPanelLayout()
+onMounted(() => {
   window.addEventListener("keydown", handleKeydown, true)
   window.addEventListener("ksh003:split-compare-error", handleSplitCompareError as any)
+  window.addEventListener("mars3d_layersChanged", refreshTaskLayers)
   bindPanelFrontListener()
+  refreshTaskLayers()
   if (dialogVisible.value) {
     updateMapSplitLayout()
   }
-  await loadCollections()
-  await restoreStateFromStorage().catch(() => {})
-  applyFloatingPanelLayout()
+  restoreStateFromStorage()
   nextTick(() => {
     if (dialogVisible.value) {
       updateMapSplitLayout()
@@ -629,102 +378,49 @@ function bindPanelFrontListener() {
   el?.addEventListener("mousedown", notifyPanelFront, true)
 }
 
-function visualTileUrl(item: StacItem | undefined) {
-  return String(item?.assets?.visual?.href || "")
-}
-
-async function fetchSplitItems(collectionId: string): Promise<StacItem[]> {
-  if (collectionId.startsWith("local_")) {
-    const result = await getItems(collectionId, { limit: 50 })
-    const rows = result.success && Array.isArray(result.data) ? result.data : []
-    return rows.filter((item) => visualTileUrl(item))
+function refreshTaskLayers() {
+  const next = mapWork.listLayersForCompare()
+  taskLayers.value = next
+  const ids = new Set(next.map((layer) => layer.id))
+  if (leftLayerId.value && !ids.has(leftLayerId.value)) {
+    leftLayerId.value = undefined
+    mapWork.clearSideLayer("left")
   }
-  const result = await eoapiGet<StacItemsResponse>(`/collections/${collectionId}/items`, {
-    params: { limit: 50 }
-  })
-  const features = result.success && result.data ? (result.data.features || []) : []
-  return features.filter((item) => hasDisplayImagery(item))
-}
-
-async function loadCollections() {
-  loadingCollections.value = true
-  try {
-    const merged: StacCollection[] = []
-    try {
-      const result = await eoapiGet<StacCollectionsResponse>("/collections")
-      const remote = result.success && result.data?.collections ? result.data.collections : []
-      const withImagery = await keepCollectionsWithSample(remote, (id) => fetchSplitItems(id), hasDisplayImagery)
-      merged.push(...withImagery)
-    } catch (error) {
-      console.error("[分屏对比] 加载远程数据集失败:", error)
-    }
-    const localIds = getLocalManifests()
-      .map((item) => item.datasetId)
-      .filter((id) => String(id || "").startsWith("local_"))
-    for (const id of localIds) {
-      const visuals = await fetchSplitItems(id)
-      if (!visuals.length) {
-        continue
-      }
-      const collection = await getCollection(id)
-      if (collection.success && collection.data) {
-        merged.push(collection.data)
-      }
-    }
-    const seen = new Set<string>()
-    collections.value = merged.filter((collection) => {
-      const id = String(collection?.id || "")
-      if (!id || seen.has(id)) {
-        return false
-      }
-      seen.add(id)
-      return true
-    })
-  } catch (error) {
-    console.error("[分屏对比] 加载数据集失败:", error)
-    $message(SPLIT_COMPARE_FAILURE_TEXT)
-  } finally {
-    loadingCollections.value = false
+  if (rightLayerId.value && !ids.has(rightLayerId.value)) {
+    rightLayerId.value = undefined
+    mapWork.clearSideLayer("right")
   }
 }
 
-async function handleLeftCollectionChange(collectionId: string | undefined) {
-  leftItem.value = undefined
-  leftItems.value = []
-  mapWork.clearSideLayer("left")
+function findTaskLayer(id: string | undefined) {
+  if (!id) {
+    return undefined
+  }
+  return taskLayers.value.find((layer) => layer.id === id)
+}
 
-  if (!collectionId) {
+function handleLeftLayerChange(layerId: string | undefined) {
+  if (layerId && layerId === rightLayerId.value) {
+    leftLayerId.value = undefined
+    mapWork.clearSideLayer("left")
+    $message(SPLIT_COMPARE_SAME_IMAGE_TEXT)
     persistStateToStorage()
     return
   }
-
-  loadingLeftItems.value = true
-  try {
-    leftItems.value = await fetchSplitItems(collectionId)
-  } catch (error) {
-    console.error("[分屏对比] 加载左侧影像列表失败:", error)
-    $message(SPLIT_COMPARE_FAILURE_TEXT)
-  } finally {
-    loadingLeftItems.value = false
-  }
-}
-
-function handleLeftItemChange(itemId: string | undefined) {
-  if (!itemId || !leftCollection.value) {
+  if (!layerId) {
     mapWork.clearSideLayer("left")
     persistStateToStorage()
     return
   }
-  if (isSameImageSelection(leftCollection.value, itemId, rightCollection.value, rightItem.value)) {
-    $message(SPLIT_COMPARE_SAME_IMAGE_TEXT)
+  const layer = findTaskLayer(layerId)
+  if (!layer) {
+    mapWork.clearSideLayer("left")
+    persistStateToStorage()
+    return
   }
-
-  const item = leftItems.value.find((entry) => entry.id === itemId)
-  const tileUrl = resolveCompareTileUrl(item, leftCollection.value, itemId)
-  const success = mapWork.loadLeftLayer(`${leftCollection.value}_${itemId}`, leftCollection.value, itemId, tileUrl, leftOpacity.value / 100)
-
+  const success = mapWork.loadLeftLayer(layer.id, leftOpacity.value / 100)
   if (success) {
-    $message(`左侧已加载: ${itemId}`)
+    $message(`左侧已加载: ${layer.name}`)
     persistStateToStorage()
   } else {
     $message(SPLIT_COMPARE_FAILURE_TEXT)
@@ -736,43 +432,28 @@ function handleLeftOpacityChange(value: number) {
   persistStateToStorage()
 }
 
-async function handleRightCollectionChange(collectionId: string | undefined) {
-  rightItem.value = undefined
-  rightItems.value = []
-  mapWork.clearSideLayer("right")
-
-  if (!collectionId) {
+function handleRightLayerChange(layerId: string | undefined) {
+  if (layerId && layerId === leftLayerId.value) {
+    rightLayerId.value = undefined
+    mapWork.clearSideLayer("right")
+    $message(SPLIT_COMPARE_SAME_IMAGE_TEXT)
     persistStateToStorage()
     return
   }
-
-  loadingRightItems.value = true
-  try {
-    rightItems.value = await fetchSplitItems(collectionId)
-  } catch (error) {
-    console.error("[分屏对比] 加载右侧影像列表失败:", error)
-    $message(SPLIT_COMPARE_FAILURE_TEXT)
-  } finally {
-    loadingRightItems.value = false
-  }
-}
-
-function handleRightItemChange(itemId: string | undefined) {
-  if (!itemId || !rightCollection.value) {
+  if (!layerId) {
     mapWork.clearSideLayer("right")
     persistStateToStorage()
     return
   }
-  if (isSameImageSelection(leftCollection.value, leftItem.value, rightCollection.value, itemId)) {
-    $message(SPLIT_COMPARE_SAME_IMAGE_TEXT)
+  const layer = findTaskLayer(layerId)
+  if (!layer) {
+    mapWork.clearSideLayer("right")
+    persistStateToStorage()
+    return
   }
-
-  const item = rightItems.value.find((entry) => entry.id === itemId)
-  const tileUrl = resolveCompareTileUrl(item, rightCollection.value, itemId)
-  const success = mapWork.loadRightLayer(`${rightCollection.value}_${itemId}`, rightCollection.value, itemId, tileUrl, rightOpacity.value / 100)
-
+  const success = mapWork.loadRightLayer(layer.id, rightOpacity.value / 100)
   if (success) {
-    $message(`右侧已加载: ${itemId}`)
+    $message(`右侧已加载: ${layer.name}`)
     persistStateToStorage()
   } else {
     $message(SPLIT_COMPARE_FAILURE_TEXT)
@@ -797,12 +478,8 @@ function snapSplitValue(value: number): number {
 
 function handleClear() {
   mapWork.clearCompareLayers()
-  leftCollection.value = undefined
-  leftItem.value = undefined
-  leftItems.value = []
-  rightCollection.value = undefined
-  rightItem.value = undefined
-  rightItems.value = []
+  leftLayerId.value = undefined
+  rightLayerId.value = undefined
   sliderValue.value = 50
   $message("已清除所有对比图层")
   persistStateToStorage()
@@ -812,42 +489,11 @@ function handleReset() {
   handleClear()
   leftOpacity.value = 100
   rightOpacity.value = 100
-  if (!isBottomDocked.value) {
-    applyFloatingPanelLayout()
-  }
   persistStateToStorage()
   $message("已恢复默认设置")
 }
 
-function handleDialogMove() {
-  persistDialogBox()
-  syncFloatingDialogLayout()
-}
-
-function handleDialogResize() {
-  persistDialogBox()
-  syncFloatingDialogLayout()
-}
-
-function persistDialogBox() {
-  if (isBottomDocked.value) {
-    return
-  }
-  const el = getFloatingDialogEl()
-  if (!el) {
-    return
-  }
-  panelState.width = Math.max(FLOATING_PANEL_WIDTH, el.offsetWidth)
-  panelState.height = Math.max(FLOATING_PANEL_MIN_HEIGHT, el.offsetHeight)
-  panelState.position = {
-    left: el.offsetLeft,
-    top: el.offsetTop
-  }
-  persistStateToStorage()
-}
-
 function handleClose() {
-  isBottomDocked.value = false
   cleanupMapSplitLayout()
   mapWork.clearCompareLayers()
   disable("split-screen-compare")
@@ -858,6 +504,7 @@ onUnmounted(() => {
   mapWork.clearCompareLayers()
   window.removeEventListener("keydown", handleKeydown, true)
   window.removeEventListener("ksh003:split-compare-error", handleSplitCompareError as any)
+  window.removeEventListener("mars3d_layersChanged", refreshTaskLayers)
   const el = document.querySelector(".split-compare-panel") as HTMLElement | null
   el?.removeEventListener("mousedown", notifyPanelFront, true)
 })
@@ -903,19 +550,10 @@ function persistStateToStorage() {
     const payload = {
       ts: Date.now(),
       sliderValue: sliderValue.value,
-      leftCollection: leftCollection.value,
-      leftItem: leftItem.value,
+      leftLayerId: leftLayerId.value,
       leftOpacity: leftOpacity.value,
-      rightCollection: rightCollection.value,
-      rightItem: rightItem.value,
-      rightOpacity: rightOpacity.value,
-      isBottomDocked: isBottomDocked.value,
-      savedFloatingPanel: savedFloatingPanel.value,
-      panel: {
-        width: panelState.width,
-        height: panelState.height,
-        position: panelState.position
-      }
+      rightLayerId: rightLayerId.value,
+      rightOpacity: rightOpacity.value
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
   } catch {
@@ -942,11 +580,6 @@ async function restoreStateFromStorage() {
     return
   }
 
-  if (parsed.savedFloatingPanel) {
-    savedFloatingPanel.value = parsed.savedFloatingPanel
-  }
-
-  // 布局不在冷启动时恢复，避免首次打开仍显示旧版弹窗尺寸/位置
   if (typeof parsed.sliderValue === "number") {
     sliderValue.value = snapSplitValue(parsed.sliderValue)
     mapWork.setSplitPosition(sliderValue.value / 100)
@@ -954,45 +587,22 @@ async function restoreStateFromStorage() {
 
   if (typeof parsed.leftOpacity === "number") {
     leftOpacity.value = parsed.leftOpacity
-    mapWork.setLayerOpacity("left", leftOpacity.value / 100)
   }
   if (typeof parsed.rightOpacity === "number") {
     rightOpacity.value = parsed.rightOpacity
-    mapWork.setLayerOpacity("right", rightOpacity.value / 100)
   }
 
-  if (parsed.leftCollection) {
-    leftCollection.value = parsed.leftCollection
-    await handleLeftCollectionChange(parsed.leftCollection)
-    if (parsed.leftItem) {
-      leftItem.value = parsed.leftItem
-      handleLeftItemChange(parsed.leftItem)
-    }
+  const savedLeft = typeof parsed.leftLayerId === "string" ? parsed.leftLayerId : ""
+  const savedRight = typeof parsed.rightLayerId === "string" ? parsed.rightLayerId : ""
+  if (savedLeft && findTaskLayer(savedLeft)) {
+    leftLayerId.value = savedLeft
+    handleLeftLayerChange(savedLeft)
   }
-  if (parsed.rightCollection) {
-    rightCollection.value = parsed.rightCollection
-    await handleRightCollectionChange(parsed.rightCollection)
-    if (parsed.rightItem) {
-      rightItem.value = parsed.rightItem
-      handleRightItemChange(parsed.rightItem)
-    }
+  if (savedRight && savedRight !== savedLeft && findTaskLayer(savedRight)) {
+    rightLayerId.value = savedRight
+    handleRightLayerChange(savedRight)
   }
 }
-
-defineExpose({
-  loadLeftLayer: (collectionId: string, itemId: string) => {
-    leftCollection.value = collectionId
-    handleLeftCollectionChange(collectionId)
-    leftItem.value = itemId
-    handleLeftItemChange(itemId)
-  },
-  loadRightLayer: (collectionId: string, itemId: string) => {
-    rightCollection.value = collectionId
-    handleRightCollectionChange(collectionId)
-    rightItem.value = itemId
-    handleRightItemChange(itemId)
-  }
-})
 </script>
 
 <style scoped lang="less">
@@ -1065,11 +675,13 @@ defineExpose({
   .layer-section--left {
     grid-area: left;
     margin-bottom: 0;
+    min-width: 0;
   }
 
   .layer-section--right {
     grid-area: right;
     margin-bottom: 0;
+    min-width: 0;
   }
 }
 
@@ -1168,15 +780,28 @@ defineExpose({
     align-items: center;
     gap: 10px;
     margin-bottom: 10px;
+    min-width: 0;
+    width: 100%;
 
-    :deep(.ant-select) {
-      flex: 1;
+    :deep(.split-compare-select.ant-select) {
+      flex: 1 1 0;
+      width: 0;
       min-width: 0;
+      max-width: 100%;
     }
 
     :deep(.split-compare-select) {
       .ant-select-selector {
         border-radius: var(--popup-item-radius, 8px);
+        overflow: hidden;
+      }
+
+      .ant-select-selection-placeholder,
+      .ant-select-selection-item {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .ant-select-selection-placeholder {
@@ -1238,6 +863,14 @@ defineExpose({
 </style>
 
 <style lang="less">
+.split-compare-select-dropdown {
+  .ant-select-item-option-content {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .split-compare-panel--floating.mars-dialog {
   display: flex;
   flex-direction: column;
