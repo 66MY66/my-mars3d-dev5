@@ -9,6 +9,11 @@ const routes: RouteRecordRaw[] = [
       path: "/cui-chat",
       component: () => import("@/cui-bridge/CuiChatPage.vue")
     },
+    {
+      path: "/preprocess",
+      name: "preprocess",
+      component: () => import("@/pages/preprocess/PreprocessLayout.vue")
+    },
     // 风险监测子系统：地址与子应用 hash 路由共用 /risk-monitoring，离开时先卸载微应用
     {
       path: "/risk-monitoring/:pathMatch(.*)*",

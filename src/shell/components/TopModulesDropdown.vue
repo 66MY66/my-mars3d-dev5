@@ -18,6 +18,8 @@ import { ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { unmountRiskMicroApp } from "@/pages/risk/riskMicroApp"
 import {
+  PREPROCESS_HOME,
+  PREPROCESS_MODULE_ID,
   DATA_MANAGEMENT_HOME,
   DATA_MANAGEMENT_MODULE_ID,
   RISK_MONITORING_HOME,
@@ -64,6 +66,13 @@ async function onModuleClick(module: ModuleItem) {
     } catch {
       // 卸载失败时仍离开页面，避免子应用把地址拦回去
     }
+  }
+
+  if (module.id === PREPROCESS_MODULE_ID) {
+    await router.push(PREPROCESS_HOME)
+    activeModuleId.value = getNavigableModuleId(module.id, activeModuleId.value)
+    localStorage.setItem(ACTIVE_MODULE_STORAGE_KEY, activeModuleId.value)
+    return
   }
 
   if (module.id === RISK_MONITORING_MODULE_ID) {
