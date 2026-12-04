@@ -12,7 +12,7 @@
             @click="toggleGroup(g.name)"
           >
             <span class="group-title-arrow" v-html="downArrowSvg" aria-hidden="true"></span>
-            <span class="group-title-text">{{ g.name }}</span>
+            <span class="group-title-text">{{ groupTitle(g.name) }}</span>
           </button>
           <div v-show="collapsed || !isGroupCollapsed(g.name)" class="group-items">
             <template v-for="item in g.items" :key="item.id">
@@ -104,6 +104,10 @@ const activeKeyStorage = "sidebar_active_tool"
 const activeId = ref<string>(localStorage.getItem(activeKeyStorage) || "")
 const rootRef = ref<HTMLElement | null>(null)
 const collapsedGroups = ref<Record<string, boolean>>({})
+
+function groupTitle(name: string): string {
+  return name === "风险监测" ? "告警管理" : name
+}
 
 function isGroupCollapsed(name: string): boolean {
   return !!collapsedGroups.value[name]

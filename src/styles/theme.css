@@ -1793,6 +1793,105 @@ select,
   pointer-events: none;
 }
 
+/* 地图帮助弹窗固定深色，不跟随浅色主题；操作名与手势左右排列 */
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help {
+  width: max-content !important;
+  max-width: min(560px, calc(100vw - 72px));
+  padding: 10px 14px 12px !important;
+  box-sizing: border-box;
+  background: rgba(23, 35, 61, 0.92) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button,
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-selected,
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-unselected,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-selected,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-unselected {
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-selected,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-selected {
+  background: rgba(23, 35, 61, 0.92) !important;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-unselected,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-unselected {
+  background: rgba(42, 59, 87, 0.95) !important;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-unselected:hover,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-button-unselected:hover {
+  background: rgba(45, 140, 240, 0.45) !important;
+  color: #ffffff !important;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-instructions {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  background: transparent !important;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-instructions td {
+  vertical-align: middle;
+  padding: 8px 0;
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-instructions tr + tr td {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* 手势图地址含 mars3d，会被标识隐藏规则藏掉。列不保留，避免左侧空白。 */
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-instructions td:first-child {
+  display: none;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-instructions td:last-child {
+  display: flex;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 4px;
+  min-width: 0;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-pan,
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-zoom,
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-rotate,
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-tilt,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-pan,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-zoom,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-rotate,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-tilt {
+  flex: 0 0 4em;
+  margin: 0;
+  color: #ffffff !important;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-details,
+:root[data-theme="light"] .mars3d-host .cesium-navigationHelpButton-wrapper .cesium-navigation-help-details {
+  flex: 0 0 auto;
+  display: block;
+  margin: 0 !important;
+  color: rgba(255, 255, 255, 0.88) !important;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 /* 数据集仓库抽屉、封面预览弹窗保留圆角（覆盖上方直角重置） */
 .ksh002-drawer {
   border-top-left-radius: var(--popup-radius, 8px) !important;
