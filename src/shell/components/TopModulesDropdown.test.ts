@@ -8,7 +8,6 @@ describe("top module navigation state", () => {
 
   it("keeps the current module when an empty subsystem is clicked", () => {
     expect(getNavigableModuleId("preprocess", "visualization")).toBe("visualization")
-    expect(getNavigableModuleId("risk-monitoring", "visualization")).toBe("visualization")
     expect(getNavigableModuleId("anomaly-monitoring", "visualization")).toBe("visualization")
     expect(getNavigableModuleId("loss-assessment", "visualization")).toBe("visualization")
   })
@@ -16,6 +15,9 @@ describe("top module navigation state", () => {
   it("switches the active module only for connected subsystems", () => {
     expect(getNavigableModuleId("data-management", "visualization")).toBe("data-management")
     expect(getNavigableModuleId("visualization", "data-management")).toBe("visualization")
+    expect(getNavigableModuleId("risk-monitoring", "visualization")).toBe("risk-monitoring")
+    expect(getInitialModuleId("/risk-monitoring/multi-source-fusion", null)).toBe("risk-monitoring")
+    expect(getInitialModuleId("/satellite/data-pool", null)).toBe("data-management")
   })
 
   it("recognizes navigation actions carried by the visualization route", () => {

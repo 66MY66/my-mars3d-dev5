@@ -16,9 +16,12 @@
 <script setup lang="ts">
 import { ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
+import { unmountRiskMicroApp } from "@/pages/risk/riskMicroApp"
 import {
   DATA_MANAGEMENT_HOME,
   DATA_MANAGEMENT_MODULE_ID,
+  RISK_MONITORING_HOME,
+  RISK_MONITORING_MODULE_ID,
   VISUALIZATION_MODULE_ID,
   getInitialModuleId,
   getNavigableModuleId
@@ -28,7 +31,7 @@ type ModuleItem = { id: string; label: string }
 
 const modules: ModuleItem[] = [
   { id: "preprocess", label: "预处理" },
-  { id: "risk-monitoring", label: "风险监测" },
+  { id: RISK_MONITORING_MODULE_ID, label: "风险监测" },
   { id: "anomaly-monitoring", label: "异常监测" },
   { id: "loss-assessment", label: "损失评估" },
   { id: DATA_MANAGEMENT_MODULE_ID, label: "数据管理" },
@@ -54,6 +57,24 @@ function reloadInitial3DView() {
 }
 
 async function onModuleClick(module: ModuleItem) {
+  const onRiskPage = route.path.startsWith("/risk-monitoring")
+  if (onRiskPage && module.id !== RISK_MONITORING_MODULE_ID) {
+    try {
+      await unmountRiskMicroApp()
+    } catch {
+      // 卸载失败时仍离开页面，避免子应用把地址拦回去
+    }
+  }
+
+  if (module.id === RISK_MONITORING_MODULE_ID) {
+    if (!onRiskPage) {
+      await router.push(RISK_MONITORING_HOME)
+    }
+    activeModuleId.value = getNavigableModuleId(module.id, activeModuleId.value)
+    localStorage.setItem(ACTIVE_MODULE_STORAGE_KEY, activeModuleId.value)
+    return
+  }
+
   if (module.id === DATA_MANAGEMENT_MODULE_ID) {
     if (route.path !== DATA_MANAGEMENT_HOME) {
       await router.push(DATA_MANAGEMENT_HOME)

@@ -9,6 +9,12 @@ const routes: RouteRecordRaw[] = [
       path: "/cui-chat",
       component: () => import("@/cui-bridge/CuiChatPage.vue")
     },
+    // 风险监测子系统：地址与子应用 hash 路由共用 /risk-monitoring，离开时先卸载微应用
+    {
+      path: "/risk-monitoring/:pathMatch(.*)*",
+      name: "risk-monitoring",
+      component: () => import("@/pages/risk/RiskMonitoringLayout.vue")
+    },
     // 卫星遥感数据管理子系统（独立目录，删除 src/pages/satellite 并移除本块即可完全回滚）
     {
       path: "/satellite",
@@ -66,3 +72,10 @@ export function createRouterInstance(base?: string) {
 }
 
 export const router = createRouterInstance()
+
+router.beforeEach(async (to, from) => {
+  if (from.path.startsWith("/risk-monitoring") && !to.path.startsWith("/risk-monitoring")) {
+    const { unmountRiskMicroApp } = await import("@/pages/risk/riskMicroApp")
+    await unmountRiskMicroApp()
+  }
+})

@@ -1,8 +1,8 @@
 <template>
   <div class="shell" :style="shellStyle">
-    <!-- 默认渲染 mars3d 自带的侧栏；业务子系统可通过 #sidebar 插槽替换 -->
+    <!-- 默认渲染 mars3d 自带的侧栏；业务子系统可通过 #sidebar 插槽替换，或 hideSidebar 完全不用这套菜单 -->
     <slot name="sidebar">
-      <Sidebar :collapsed="isSidebarIconOnly" @toggle="toggleSidebar" />
+      <Sidebar v-if="!hideSidebar" :collapsed="isSidebarIconOnly" @toggle="toggleSidebar" />
     </slot>
 
     <header class="header">
@@ -51,7 +51,8 @@ import { useWidget } from "@mars/common/store/widget"
 import logoUrl from "@/assets/logo.png?url"
 
 // 业务子系统可固定侧栏宽度（不传则沿用 mars3d 的收起/展开逻辑）
-const props = defineProps<{ sidebarWidth?: number }>()
+// hideSidebar 用于自带菜单的子系统，避免可视化菜单盖住子系统自己的侧栏
+const props = defineProps<{ sidebarWidth?: number; hideSidebar?: boolean }>()
 
 const sidebarCollapsed = ref(getStoredSidebarCollapsed())
 const viewportWidth = ref<number>(window.innerWidth)
@@ -66,7 +67,7 @@ const collapsedWidth = 64
 const expandedWidth = computed(() => 240)
 
 const shellStyle = computed(() => {
-  const visible = props.sidebarWidth ?? (isSidebarIconOnly.value ? collapsedWidth : expandedWidth.value)
+  const visible = props.hideSidebar ? 0 : props.sidebarWidth ?? (isSidebarIconOnly.value ? collapsedWidth : expandedWidth.value)
   return {
     "--sidebar-collapsed-width": `${collapsedWidth}px`,
     "--sidebar-expanded-width": `${expandedWidth.value}px`,
