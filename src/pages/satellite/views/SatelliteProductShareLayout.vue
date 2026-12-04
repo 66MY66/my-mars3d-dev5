@@ -2,7 +2,7 @@
   <div class="satellite-product-share-page">
     <div class="content-header">
       <div class="header-text">
-        <div class="page-label">卫星遥感数据管理子系统 · 产品审核</div>
+        <div class="page-label">卫星遥感数据管理子系统 · 产品共享</div>
       </div>
     </div>
 
@@ -55,7 +55,7 @@
           <template v-else-if="column.key === 'operation'">
             <a @click="openDetail(record)">详情</a>
             <a-divider type="vertical" />
-            <a @click="openView(record)">查看</a>
+            <a @click="openReview(record)">审核</a>
           </template>
         </template>
       </a-table>
@@ -80,14 +80,43 @@
     </a-modal>
 
     <a-modal
-      :open="viewVisible"
-      :title="viewTitle"
-      :footer="null"
-      width="480px"
-      @cancel="closeView"
+      :open="reviewVisible"
+      title="审核"
+      width="420px"
+      :mask-closable="false"
+      @cancel="closeReview"
     >
-      <p v-if="activeRecord">{{ activeRecord.name }}</p>
-      <p class="view-placeholder">查看为界面占位，后续接入真实数据后打开对应产品。</p>
+      <div class="review-choices">
+        <button
+          type="button"
+          class="review-choice"
+          :class="{ active: reviewChoice === 'approve' }"
+          @click="selectReviewChoice('approve')"
+        >
+          确认选择
+        </button>
+        <button
+          type="button"
+          class="review-choice"
+          :class="{ active: reviewChoice === 'reject' }"
+          @click="selectReviewChoice('reject')"
+        >
+          退回
+        </button>
+      </div>
+      <div v-if="reviewChoice === 'reject'" class="review-reason">
+        <div class="review-reason-label">退回理由</div>
+        <a-textarea
+          v-model:value="rejectReason"
+          placeholder="请填写退回理由"
+          :rows="4"
+          :maxlength="200"
+          show-count
+        />
+      </div>
+      <template #footer>
+        <a-button type="primary" :disabled="!canConfirmReview" @click="confirmReview">确认</a-button>
+      </template>
     </a-modal>
   </div>
 </template>
@@ -151,7 +180,7 @@ export default {
         format: undefined
       },
       columns: [
-        { title: "名称", dataIndex: "name", key: "name", ellipsis: true },
+        { title: "数据集名称", dataIndex: "name", key: "name", ellipsis: true },
         { title: "内容描述", dataIndex: "description", key: "description", ellipsis: true },
         { title: "发布时间", dataIndex: "publishedAt", key: "publishedAt", width: 180 },
         { title: "状态", dataIndex: "status", key: "status", width: 110 },
@@ -166,7 +195,9 @@ export default {
         pageSizeOptions: ["10", "20", "50", "100"]
       },
       detailVisible: false,
-      viewVisible: false,
+      reviewVisible: false,
+      reviewChoice: "",
+      rejectReason: "",
       activeRecord: null
     }
   },
@@ -190,8 +221,14 @@ export default {
     detailTitle() {
       return `${this.activeRecord?.name || "数据名称"}详情内容`
     },
-    viewTitle() {
-      return this.activeRecord?.name || "查看"
+    canConfirmReview() {
+      if (this.reviewChoice === "approve") {
+        return true
+      }
+      if (this.reviewChoice === "reject") {
+        return Boolean(String(this.rejectReason || "").trim())
+      }
+      return false
     }
   },
   watch: {
@@ -227,19 +264,35 @@ export default {
     },
     openDetail(record) {
       this.activeRecord = record
-      this.viewVisible = false
+      this.reviewVisible = false
       this.detailVisible = true
     },
     closeDetail() {
       this.detailVisible = false
     },
-    openView(record) {
+    openReview(record) {
       this.activeRecord = record
       this.detailVisible = false
-      this.viewVisible = true
+      this.reviewChoice = ""
+      this.rejectReason = ""
+      this.reviewVisible = true
     },
-    closeView() {
-      this.viewVisible = false
+    selectReviewChoice(choice) {
+      this.reviewChoice = choice
+      if (choice !== "reject") {
+        this.rejectReason = ""
+      }
+    },
+    confirmReview() {
+      if (!this.canConfirmReview) {
+        return
+      }
+      this.reviewVisible = false
+    },
+    closeReview() {
+      this.reviewVisible = false
+      this.reviewChoice = ""
+      this.rejectReason = ""
     }
   }
 }
@@ -300,8 +353,41 @@ export default {
   color: #4e5969;
 }
 
-.view-placeholder {
-  margin-bottom: 0;
+.review-choices {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.review-choice {
+  padding: 0;
+  border: none;
+  background: transparent;
   color: #4e5969;
+  font-size: 14px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.review-choice.active {
+  color: #165dff;
+  font-weight: 600;
+}
+
+.review-reason {
+  margin-top: 16px;
+}
+
+.review-reason-label {
+  margin-bottom: 8px;
+  color: #1d2129;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.review-reason-label::before {
+  content: "*";
+  margin-right: 4px;
+  color: #f5222d;
 }
 </style>

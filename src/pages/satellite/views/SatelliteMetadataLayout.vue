@@ -93,8 +93,6 @@
             <a @click="editMetadata(record)">编辑</a>
             <a-divider type="vertical" />
             <a @click="validateMetadata(record)">验证</a>
-            <a-divider type="vertical" />
-            <a style="color: #f5222d" @click="deleteMetadata(record)">删除</a>
           </template>
         </template>
       </a-table>

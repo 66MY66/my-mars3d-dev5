@@ -6,14 +6,23 @@
       </div>
     </div>
 
-    <a-card v-if="!activeUser" :bordered="false" class="table-card">
+    <a-card v-if="!activeUser" :bordered="false" class="table-card user-card">
         <template #title>
           <TeamOutlined /> 用户列表
         </template>
 
+        <div class="user-search">
+          <a-input-search
+            v-model:value="userKeyword"
+            placeholder="搜索账户名称、电话或邮箱"
+            allow-clear
+            style="width: 280px"
+          />
+        </div>
+
         <a-table
           :columns="columns"
-          :data-source="users"
+          :data-source="filteredUsers"
           :pagination="paginationConfig"
           row-key="id"
           @change="handleTableChange"
@@ -76,6 +85,7 @@
                 placeholder="请选择"
                 allow-clear
                 style="width: 160px"
+                @change="handlePermissionSpaceChange"
               >
                 <a-select-option v-for="item in permissionSpaceOptions" :key="item" :value="item">{{ item }}</a-select-option>
               </a-select>
@@ -124,7 +134,19 @@ const RESOURCE_CATALOG = [
   { id: "query", name: "卫星遥感数据查询检索服务", operations: ["查询", "编辑", "下载"], resourceType: "菜单", permissionSpace: "数据管理" },
   { id: "share", name: "卫星遥感数据共享访问", operations: ["查询", "编辑"], resourceType: "菜单", permissionSpace: "数据管理" },
   { id: "product-share", name: "产品共享", operations: ["查询", "编辑"], resourceType: "菜单", permissionSpace: "数据管理" },
-  { id: "permission", name: "权限管理", operations: ["查询"], resourceType: "菜单", permissionSpace: "数据管理" }
+  { id: "permission", name: "权限管理", operations: ["查询"], resourceType: "菜单", permissionSpace: "数据管理" },
+  { id: "viz-basemap", name: "底图管理", operations: ["使用"], resourceType: "工具", permissionSpace: "可视化集成" },
+  { id: "viz-tools", name: "工具", operations: ["使用"], resourceType: "工具", permissionSpace: "可视化集成" },
+  { id: "viz-results", name: "成果管理", operations: ["使用"], resourceType: "工具", permissionSpace: "可视化集成" },
+  { id: "viz-alerts", name: "告警管理", operations: ["使用"], resourceType: "工具", permissionSpace: "可视化集成" },
+  { id: "viz-agent", name: "智能体助手", operations: ["使用"], resourceType: "工具", permissionSpace: "可视化集成" },
+  { id: "risk-fusion", name: "多源数据融合", operations: ["使用"], resourceType: "工具", permissionSpace: "风险监测" },
+  { id: "risk-geohazard", name: "地址灾害识别", operations: ["使用"], resourceType: "工具", permissionSpace: "风险监测" },
+  { id: "risk-data", name: "数据管理", operations: ["查看", "编辑"], resourceType: "菜单", permissionSpace: "风险监测" },
+  { id: "prep-search", name: "数据检索", operations: ["使用"], resourceType: "工具", permissionSpace: "预处理" },
+  { id: "prep-produce", name: "数据生产", operations: ["使用"], resourceType: "工具", permissionSpace: "预处理" },
+  { id: "prep-tools", name: "生产工具管理", operations: ["查看", "编辑"], resourceType: "菜单", permissionSpace: "预处理" },
+  { id: "prep-system", name: "系统管理", operations: ["查看", "编辑"], resourceType: "菜单", permissionSpace: "预处理" }
 ]
 
 function createGrants() {
@@ -140,17 +162,19 @@ function createGrants() {
 
 function createPlaceholderUsers() {
   const rows = [
-    ["系统管理员", "启用"],
-    ["数据审核员", "启用"],
-    ["资源池操作员", "禁用"],
-    ["目录维护员", "启用"],
-    ["共享访问员", "启用"],
-    ["访客账户", "禁用"]
+    ["系统管理员", "启用", "13800001001", "admin@email.com"],
+    ["数据审核员", "启用", "13800001002", "reviewer@email.com"],
+    ["资源池操作员", "禁用", "13800001003", "operator@email.com"],
+    ["目录维护员", "启用", "13800001004", "catalog@email.com"],
+    ["共享访问员", "启用", "13800001005", "share@email.com"],
+    ["访客账户", "禁用", "13800001006", "guest@email.com"]
   ]
   return rows.map((row, index) => ({
     id: `permission-user-${index + 1}`,
     name: row[0],
     status: row[1],
+    phone: row[2],
+    email: row[3],
     grants: createGrants()
   }))
 }
@@ -159,7 +183,7 @@ function emptyResourceFilters() {
   return {
     keyword: "",
     resourceType: undefined,
-    permissionSpace: undefined
+    permissionSpace: "数据管理"
   }
 }
 
@@ -171,18 +195,21 @@ export default {
   data() {
     return {
       users: createPlaceholderUsers(),
+      userKeyword: "",
       resources: RESOURCE_CATALOG,
       columns: [
-        { title: "序号", key: "order", width: 72 },
-        { title: "账户名称", dataIndex: "name", key: "name", ellipsis: true },
-        { title: "状态", dataIndex: "status", key: "status", width: 90 },
-        { title: "操作", key: "operation", width: 200 }
+        { title: "序号", key: "order", width: "10%" },
+        { title: "账户名称", dataIndex: "name", key: "name", width: "18%" },
+        { title: "电话", dataIndex: "phone", key: "phone", width: "18%" },
+        { title: "邮箱", dataIndex: "email", key: "email", width: "22%" },
+        { title: "状态", dataIndex: "status", key: "status", width: "12%" },
+        { title: "操作", key: "operation", width: "20%" }
       ],
       resourceColumns: [
-        { title: "资源名称", dataIndex: "name", key: "name", ellipsis: true },
-        { title: "操作类型", key: "operations", width: 280 },
-        { title: "权限空间", dataIndex: "permissionSpace", key: "permissionSpace", width: 140 },
-        { title: "资源类型", dataIndex: "resourceType", key: "resourceType", width: 110 }
+        { title: "资源名称", dataIndex: "name", key: "name", width: "28%" },
+        { title: "操作类型", key: "operations", width: "28%" },
+        { title: "权限空间", dataIndex: "permissionSpace", key: "permissionSpace", width: "22%" },
+        { title: "资源类型", dataIndex: "resourceType", key: "resourceType", width: "22%" }
       ],
       paginationConfig: {
         current: 1,
@@ -197,9 +224,34 @@ export default {
       appliedResourceFilters: emptyResourceFilters()
     }
   },
+  watch: {
+    filteredUsers: {
+      immediate: true,
+      handler(list) {
+        this.paginationConfig.total = list.length
+        const maxPage = Math.max(1, Math.ceil(list.length / this.paginationConfig.pageSize) || 1)
+        if (this.paginationConfig.current > maxPage) {
+          this.paginationConfig.current = maxPage
+        }
+      }
+    },
+    userKeyword() {
+      this.paginationConfig.current = 1
+    }
+  },
   computed: {
     activeUser() {
       return this.users.find((item) => item.id === this.activeUserId && item.status === "启用") || null
+    },
+    filteredUsers() {
+      const keyword = String(this.userKeyword || "").trim().toLowerCase()
+      if (!keyword) {
+        return this.users
+      }
+      return this.users.filter((item) => {
+        const text = `${item.name || ""} ${item.phone || ""} ${item.email || ""}`.toLowerCase()
+        return text.includes(keyword)
+      })
     },
     resourceTypeOptions() {
       return RESOURCE_TYPE_OPTIONS
@@ -237,6 +289,9 @@ export default {
     },
     closePermission() {
       this.activeUserId = ""
+    },
+    handlePermissionSpaceChange() {
+      this.handleResourceSearch()
     },
     handleResourceSearch() {
       this.appliedResourceFilters = {
@@ -354,6 +409,23 @@ export default {
     margin-top: 0;
   }
 
+  .user-card,
+  .resource-card {
+    :deep(.ant-table-content > table) {
+      width: 100% !important;
+      table-layout: fixed;
+    }
+
+    :deep(.ant-table-thead > tr > th),
+    :deep(.ant-table-tbody > tr > td) {
+      padding: 12px 16px;
+    }
+  }
+
+  .user-search {
+    margin-bottom: 16px;
+  }
+
   .action-danger {
     color: #f5222d;
   }
@@ -382,8 +454,9 @@ export default {
 
   .operation-checks {
     display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
+    flex-wrap: nowrap;
+    gap: 8px 12px;
+    white-space: nowrap;
   }
 }
 </style>

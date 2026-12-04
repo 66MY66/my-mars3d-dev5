@@ -58,8 +58,8 @@ export default {
         { label: "卫星遥感数据目录管理", path: "/satellite/catalog" },
         { label: "卫星遥感数据查询检索服务", path: "/satellite/query" },
         { label: "卫星遥感数据共享访问", path: "/satellite/share" },
-        { label: "产品共享", path: "/satellite/product-share" },
-        { label: "权限管理", path: "/satellite/permission" }
+        { label: "卫星遥感软件产品共享", path: "/satellite/product-share" },
+        { label: "卫星遥感软件基础权限管理", path: "/satellite/permission" }
       ]
     }
   },
