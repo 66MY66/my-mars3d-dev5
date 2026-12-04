@@ -1,8 +1,11 @@
 packages:
-  - '.'
+  - .
+
 allowBuilds:
   core-js: true
   esbuild: true
   less: true
+
 patchedDependencies:
   mars3d@3.10.12: patches/mars3d@3.10.12.patch
+  vite@7.3.1: patches/vite@7.3.1.patch

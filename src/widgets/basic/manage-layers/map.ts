@@ -430,6 +430,9 @@ function ensureGroupNode(id: number, pid: number, name: string) {
   return grp
 }
 
+const OLR_COLLECTION = "olr-timeseries"
+const OLR_ITEMS_URL = `/api/eoapi/collections/${OLR_COLLECTION}/items?limit=500`
+
 async function fetchProductJson(url: string) {
   try {
     const resp = await fetch(url)
@@ -439,6 +442,49 @@ async function fetchProductJson(url: string) {
     return await resp.json()
   } catch {
     return null
+  }
+}
+
+function olrTileUrl(itemId: string): string {
+  return `/api/titiler/collections/${OLR_COLLECTION}/items/${encodeURIComponent(itemId)}/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual`
+}
+
+function framesFromOlrCatalog(catalog: any): any[] {
+  const features = Array.isArray(catalog?.features) ? catalog.features : []
+  return features.flatMap((feature: any) => {
+    const itemId = String(feature?.id || "").trim()
+    if (!itemId) {
+      return []
+    }
+    const props = feature?.properties || {}
+    const datetime = String(props.datetime || "")
+    return [{
+      itemId,
+      date: String(props["olr:date"] || datetime.slice(0, 10)),
+      datetime,
+      label: String(props["olr:label"] || props.title || datetime || itemId),
+      bbox: feature?.bbox,
+      tileUrl: olrTileUrl(itemId)
+    }]
+  })
+}
+
+/**
+ * 时序接口目前只给最新几期。EOAPI 集合里的条目更多时，用集合补齐图层。
+ * 两条都失败时返回 null，调用方不把 OLR 记成已加载。
+ */
+export function mergeOlrPayload(timeseries: any, catalog: any) {
+  const listed = Array.isArray(timeseries?.frames) ? timeseries.frames : []
+  const fromCatalog = framesFromOlrCatalog(catalog)
+  const frames = fromCatalog.length > listed.length ? fromCatalog : listed
+  if (!frames.length) {
+    return null
+  }
+  const useCatalog = fromCatalog.length > listed.length
+  return {
+    title: useCatalog ? "射出长波辐射OLR" : String(timeseries?.title || "射出长波辐射OLR"),
+    bbox: timeseries?.bbox,
+    frames
   }
 }
 
@@ -484,9 +530,10 @@ export async function loadDynamicProductLayers(): Promise<boolean> {
     return false
   }
   const activeMap = map
-  const [tcRes, olrRes, bdRes] = await Promise.all([
+  const [tcRes, olrRes, olrCatalog, bdRes] = await Promise.all([
     dynamicProductReady.thermal ? null : fetchProductJson("/api/timeseries/thermal-classed"),
     dynamicProductReady.olr ? null : fetchProductJson("/api/timeseries/olr"),
+    dynamicProductReady.olr ? null : fetchProductJson(OLR_ITEMS_URL),
     dynamicProductReady.damage ? null : fetchProductJson("/api/building-damage/20141007-2149")
   ])
   if (!map || map !== activeMap) {
@@ -512,12 +559,13 @@ export async function loadDynamicProductLayers(): Promise<boolean> {
     }
   }
 
-  if (!dynamicProductReady.olr && olrRes && Array.isArray(olrRes.frames)) {
+  const olrPayload = dynamicProductReady.olr ? null : mergeOlrPayload(olrRes, olrCatalog)
+  if (!dynamicProductReady.olr && olrPayload) {
     try {
       const added = addXyzFrames(
         7066,
-        olrRes.title || "射出长波辐射 OLR（82期）",
-        olrRes,
+        olrPayload.title || "射出长波辐射OLR",
+        olrPayload,
         (frame) => `olr_frame_${String(frame.itemId || frame.label)}`,
         (frame) => `${String(frame.label || frame.date)} OLR长波辐射`,
         3,

@@ -16,7 +16,7 @@ vi.mock("mars3d", () => {
   }
 })
 
-const { onMounted, onUnmounted, removeLayerById, snapshotLayerZIndex, restoreLayerZIndex, exchangeLayer, syncLayerZIndexByIds, loadDynamicProductLayers, layerTreeTitle } = await import("./map")
+const { onMounted, onUnmounted, removeLayerById, snapshotLayerZIndex, restoreLayerZIndex, exchangeLayer, syncLayerZIndexByIds, loadDynamicProductLayers, layerTreeTitle, mergeOlrPayload } = await import("./map")
 
 describe("manage-layers map", () => {
   it("removeLayerById destroys layer", () => {
@@ -165,5 +165,59 @@ describe("manage-layers map", () => {
       onUnmounted()
       vi.unstubAllGlobals()
     }
+  })
+
+  it("fills OLR layers from the EOAPI collection when the timeseries endpoint is shorter", async () => {
+    const layers: any[] = []
+    const map: any = {
+      getLayerById: (id: any) => layers.find((layer) => String(layer.id) === String(id)) || null,
+      getLayers: () => layers,
+      addLayer: (layer: any) => {
+        layers.push(layer)
+      }
+    }
+    onMounted(map)
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.includes("timeseries/olr")) {
+        return {
+          ok: true,
+          json: async () => ({
+            title: "射出长波辐射 OLR（最新5条）",
+            frames: [{ itemId: "latest", label: "最新", tileUrl: "/latest/{z}/{x}/{y}.png" }]
+          })
+        }
+      }
+      if (target.includes("olr-timeseries/items")) {
+        return {
+          ok: true,
+          json: async () => ({
+            features: [
+              { id: "OLR-1", bbox: [1, 2, 3, 4], properties: { datetime: "2026-07-01T08:30:00Z", "olr:label": "2026-07-01 08:30" } },
+              { id: "OLR-2", bbox: [1, 2, 3, 4], properties: { datetime: "2026-07-02T00:00:00Z" } }
+            ]
+          })
+        }
+      }
+      return { ok: false, json: async () => ({}) }
+    }))
+    try {
+      expect(await loadDynamicProductLayers()).toBe(true)
+      expect(layers.filter((layer) => String(layer.id).startsWith("olr_frame_")).map((layer) => layer.id)).toEqual(["olr_frame_OLR-1", "olr_frame_OLR-2"])
+      expect(layers.find((layer) => layer.id === "olr_frame_OLR-1")?.url).toBe("/api/titiler/collections/olr-timeseries/items/OLR-1/tiles/WebMercatorQuad/{z}/{x}/{y}.png?assets=visual")
+      expect(layerTreeTitle("olr_frame_OLR-1", "")).toBe("长波辐射｜2026-07-01 08:30")
+    } finally {
+      onUnmounted()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("keeps the timeseries frames when the EOAPI collection is not longer", () => {
+    const merged = mergeOlrPayload(
+      { title: "时序", frames: [{ itemId: "a", tileUrl: "/a.png" }] },
+      { features: [] }
+    )
+    expect(merged?.frames).toEqual([{ itemId: "a", tileUrl: "/a.png" }])
+    expect(mergeOlrPayload(null, null)).toBeNull()
   })
 })

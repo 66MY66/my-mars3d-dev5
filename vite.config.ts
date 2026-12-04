@@ -7,6 +7,7 @@ import { mars3dPlugin } from "vite-plugin-mars3d"
 import { VitePWA } from "vite-plugin-pwa"
 import qiankun from "vite-plugin-qiankun"
 import { thematicServiceTargets, allowThematicServiceRequest } from "./src/widgets/basic/thematic-workbench/thematic-services"
+import { apiProxyRoutes, rewriteApiPath, viteProxyContext } from "./src/config/api-proxy-routes"
 
 import { createStyleImportPlugin, AndDesignVueResolve } from "vite-plugin-style-import"
 
@@ -83,92 +84,13 @@ export default ({ mode }: ConfigEnv) => {
             })
           }
         }])),
-        // datasets-api 代理 - 数据集/成果管理、附件、发布审核（优先匹配，必须在 eoapi 之前）
-        "/api/eoapi/ws/dataset-sync": {
-          target: "http://192.168.10.15:5960",
+        // 与 nginx.frontend.conf 共用 src/config/api-proxy-routes.ts。更长的前缀写在前面。
+        ...Object.fromEntries(apiProxyRoutes.map((route) => [viteProxyContext(route), {
+          target: route.target,
           changeOrigin: true,
-          ws: true,
-          rewrite: (url) => url.replace(/^\/api\/eoapi/, "")
-        },
-        "/api/eoapi/covers": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true,
-          rewrite: (url) => url.replace(/^\/api\/eoapi/, "")
-        },
-        "/api/eoapi/datasets": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/eoapi/, "")
-        },
-        "/api/eoapi/artifacts": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/eoapi/, "")
-        },
-        "/api/eoapi/uploads": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/eoapi/, "")
-        },
-        "/api/eoapi/favorites": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/eoapi/, "")
-        },
-        "/api/eoapi/metrics": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/eoapi/, "")
-        },
-        "/api/eoapi/imports": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/eoapi/, "")
-        },
-        // eoAPI STAC API 代理配置 - 指向 STAC API 端口
-        "/api/eoapi": {
-          target: "http://192.168.10.15:5951",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/eoapi/, "")
-        },
-        // Arrow 极速通道 - stac-arrow sidecar（二进制 IPC，绕开 JSON hydrate）
-        "/api/arrow": {
-          target: "http://192.168.10.15:5962",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/arrow/, "")
-        },
-        // TiTiler COG 代理必须位于普通 TiTiler 代理之前，避免被其前缀匹配截获
-        "/api/titiler-cog": {
-          target: "http://192.168.10.15:5955",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/titiler-cog/, "")
-        },
-        "/api/rs-products": {
-          target: "http://192.168.10.15:9002",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/rs-products/, "")
-        },
-        "/api/r/anomaly_query": {
-          target: "http://192.168.10.15:6080",
-          changeOrigin: true,
-          rewrite: (path) => path
-        },
-        // 与 Nginx location /api/geo-anomaly-alerts 一致，路径原样转发
-        "/api/geo-anomaly-alerts": {
-          target: "http://192.168.10.15:5960",
-          changeOrigin: true
-        },
-        "/api/r": {
-          target: "http://192.168.10.15:6080",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/r/, "")
-        },
-        // TiTiler 代理配置 - 仅匹配 /api/titiler 本身及其子路径
-        "^/api/titiler(?:/|$)": {
-          target: "http://192.168.10.15:5952",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api\/titiler(?=\/|$)/, "")
-        }
+          ws: route.websocket || undefined,
+          rewrite: (path: string) => rewriteApiPath(path, route.stripPrefix)
+        }]))
       }
     },
     define: {

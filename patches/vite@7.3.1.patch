@@ -1,0 +1,22 @@
+diff --git a/dist/node/chunks/config.js b/dist/node/chunks/config.js
+index 2b39a20c497ee5c9f1cefdf1781df9955b50b97d..64fa15349ea33710c950ca08970eb0e9d838e836 100644
+--- a/dist/node/chunks/config.js
++++ b/dist/node/chunks/config.js	
+@@ -27587,7 +27587,7 @@ async function getWorkerType(raw, clean, i$1) {
+ 	if (workerOpts.type && (workerOpts.type === "module" || workerOpts.type === "classic")) return workerOpts.type;
+ 	return "classic";
+ }
+-const workerImportMetaUrlRE = /new\s+(?:Worker|SharedWorker)\s*\(\s*new\s+URL.+?import\.meta\.url/s;
++const workerImportMetaUrlRE = /\bnew\s+(?:Worker|SharedWorker)\s*\(\s*(new\s+URL\s*\(\s*('[^']+'|"[^"]+"|`[^`]+`)\s*,\s*import\.meta\.url\s*(?:,\s*)?\))/dg;
+ function workerImportMetaUrlPlugin(config$2) {
+ 	const isBuild = config$2.command === "build";
+ 	let workerResolver;
+@@ -27683,7 +27683,7 @@ function assetImportMetaUrlPlugin(config$2) {
+ 		transform: {
+ 			filter: {
+ 				id: { exclude: [exactRegex(preloadHelperId), exactRegex(CLIENT_ENTRY)] },
+-				code: /new\s+URL.+import\.meta\.url/s
++				code: /\bnew\s+URL\s*\(\s*('[^']+'|"[^"]+"|`[^`]+`)\s*,\s*import\.meta\.url\s*(?:,\s*)?\)/dg
+ 			},
+ 			async handler(code, id) {
+ 				let s;
