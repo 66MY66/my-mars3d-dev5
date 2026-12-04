@@ -1,0 +1,75 @@
+# See http://help.github.com/ignore-files/ for more about ignoring files.
+
+# compiled output
+/dist
+/tmp
+/out-tsc
+# Only exists if Bazel was run
+/bazel-out
+
+# dependencies
+/node_modules
+.project-backups/
+.pnpm-store/
+public/lib/CesiumUnminified/
+packages/mars3d/plugins/
+packages/mars3d/node_modules/
+mars3d-*src.*
+
+
+# profiling files
+chrome-profiler-events*.json
+speed-measure-plugin*.json
+
+# IDEs and editors
+/.vscode
+/.idea
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# IDE - VSCode
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.history/*
+
+# misc
+/.sass-cache
+/connect.lock
+/coverage
+/libpeerconnection.log
+npm-debug.log
+yarn-error.log
+testem.log
+/typings
+
+# System Files
+.DS_Store
+Thumbs.db
+package-lock.json
+
+# 本地测试
+src/example/a-test
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 超过 GitHub 单文件限制的后端安装包，保留在本地
+deploy/jeecg/*.jar
+
+# 本地日志、调试与测试产物
+.codex/
+.dbg/
+.codex-vite*.log
+debug-*.md
+test-results/
+e2e-test-report/
+playwright-report/
