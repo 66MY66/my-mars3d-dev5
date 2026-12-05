@@ -215,7 +215,6 @@
                       :refresh-key="publishedRefreshKey"
                       :highlight-id="publicationRequest.publicationId"
                       @count="publishedMapsCount = $event"
-                      @refresh="loadThematicsJobs"
                     />
                     <div class="thematics-jobs">
 
@@ -341,32 +340,15 @@
                       <a-upload class="artifacts-tool artifacts-tool-upload" :showUploadList="false" :beforeUpload="beforeUploadArtifact">
                         <mars-button size="small" type="primary" class="task-round-btn" :disabled="taskLocked">上传附件</mars-button>
                       </a-upload>
-                      <a-select v-model:value="artifactUploadType" size="small" class="artifacts-tool" aria-label="其他">
-                        <a-select-option value="thumbnail">封面</a-select-option>
-                        <a-select-option value="report">报告</a-select-option>
-                        <a-select-option value="export">导出</a-select-option>
-                        <a-select-option value="log">日志</a-select-option>
-                        <a-select-option value="data">数据</a-select-option>
-                        <a-select-option value="other">其他</a-select-option>
-                      </a-select>
-                      <a-select v-model:value="artifactFilterType" size="small" class="artifacts-tool" allowClear placeholder="全部" aria-label="全部">
-                        <a-select-option value="">全部</a-select-option>
-                        <a-select-option value="thumbnail">封面</a-select-option>
-                        <a-select-option value="report">报告</a-select-option>
-                        <a-select-option value="export">导出</a-select-option>
-                        <a-select-option value="log">日志</a-select-option>
-                        <a-select-option value="data">数据</a-select-option>
-                        <a-select-option value="other">其他</a-select-option>
-                      </a-select>
                     </div>
 
                     <div v-if="artifactsLoading" class="loading-container">
                       <a-spin tip="加载中..." />
                     </div>
 
-                    <a-empty v-else-if="displayArtifacts.length === 0" description="暂无附件" />
+                    <a-empty v-else-if="artifacts.length === 0" description="暂无附件" />
 
-                    <a-list v-else size="small" :data-source="displayArtifacts" class="artifacts-list">
+                    <a-list v-else size="small" :data-source="artifacts" class="artifacts-list">
                       <template #renderItem="{ item }">
                         <a-list-item>
                           <a-list-item-meta :title="item.name" :description="formatArtifactDesc(item)" />
@@ -388,9 +370,6 @@
                     <a-empty description="请先选择/导入数据集" :image-style="{ height: '60px' }" />
                   </div>
                   <div v-else class="versions">
-                    <div class="versions-header">
-                      <mars-button class="task-round-btn" size="small" @click="loadRevisions" :disabled="revisionsLoading">刷新</mars-button>
-                    </div>
                     <div v-if="revisionsLoading" class="loading-container">
                       <a-spin tip="加载中..." />
                     </div>
@@ -3270,14 +3249,6 @@ function handleDrop(info: any) {
 const artifactsLoading = ref(false)
 const artifacts = ref<Artifact[]>([])
 const artifactUploadType = ref<ArtifactType>("other")
-const artifactFilterType = ref<ArtifactType | "">("")
-const displayArtifacts = computed(() => {
-  const t = artifactFilterType.value
-  if (!t) {
-    return artifacts.value
-  }
-  return artifacts.value.filter((a) => a.type === t)
-})
 const artifactPreviewOpen = ref(false)
 const artifactPreviewUrl = ref("")
 const artifactPreviewMime = ref("")

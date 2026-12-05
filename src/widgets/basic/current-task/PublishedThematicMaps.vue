@@ -1,6 +1,6 @@
 <template>
   <section class="published-maps" aria-label="已发布专题图">
-    <header><strong>已发布专题图<span v-if="records.length">（{{ records.length }}）</span></strong><button type="button" :disabled="loading" @click="refreshPublished">刷新</button></header>
+    <header><strong>已发布专题图<span v-if="records.length">（{{ records.length }}）</span></strong></header>
     <p v-if="loading" role="status">正在读取已发布图件…</p>
     <p v-if="error" class="publication-error" role="alert">{{ error }}</p>
     <article v-for="record in records" :key="record.id" :class="{ highlighted: record.id === highlightId }">
@@ -27,7 +27,7 @@ import { downloadBlob } from "../thematic-workbench/export-media"
 import { listTaskPublications, readTaskPublication, TASK_PUBLICATION_EVENT, type TaskPublication } from "./thematic-publications"
 
 const props = defineProps<{ datasetId: string; active: boolean; refreshKey?: number; highlightId?: string }>()
-const emit = defineEmits<{ count: [value: number]; refresh: [] }>()
+const emit = defineEmits<{ count: [value: number] }>()
 const records = ref<TaskPublication[]>([])
 const loading = ref(false)
 const busy = ref(false)
@@ -42,11 +42,6 @@ function closePreview() {
   previewOpen.value = false
   if (previewUrl.value) { URL.revokeObjectURL(previewUrl.value) }
   previewUrl.value = ""
-}
-
-function refreshPublished() {
-  emit("refresh")
-  refresh()
 }
 
 async function refresh() {

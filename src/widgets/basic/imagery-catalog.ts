@@ -49,11 +49,17 @@ export function hasTimelinePlayableItem(item: CatalogItem | undefined): boolean 
   return Boolean(String(item.assets?.data?.href || "").trim())
 }
 
+/** 时间轴下拉用的一帧：有时间，并且能作为影像上图。 */
+export function hasMappableTimelineFrame(item: CatalogItem | undefined): boolean {
+  return Boolean(item?.properties?.datetime) && hasDisplayImagery(item)
+}
+
 export async function keepCollectionsWithSample<T extends { id?: string }>(
   collections: T[],
   loadSample: (id: string) => Promise<CatalogItem[]>,
   accept: (item: CatalogItem) => boolean,
-  concurrency = 4
+  concurrency = 4,
+  minCount = 1
 ): Promise<T[]> {
   const qualified = new Set<T>()
   let cursor = 0
@@ -68,7 +74,8 @@ export async function keepCollectionsWithSample<T extends { id?: string }>(
       }
       try {
         const items = await loadSample(id)
-        if (items.some(accept)) {
+        const matched = items.filter(accept).length
+        if (matched >= minCount) {
           qualified.add(collection)
         }
       } catch {

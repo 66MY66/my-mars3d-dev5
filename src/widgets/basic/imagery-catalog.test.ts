@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { hasDisplayImagery, hasTimelinePlayableItem, keepCollectionsWithSample } from "./imagery-catalog"
+import { hasDisplayImagery, hasMappableTimelineFrame, hasTimelinePlayableItem, keepCollectionsWithSample } from "./imagery-catalog"
 
 describe("imagery catalog filter", () => {
   it("accepts tile templates, public images, and raster assets", () => {
@@ -40,5 +40,34 @@ describe("imagery catalog filter", () => {
       2
     )
     expect(kept.map((item) => item.id)).toEqual(["image"])
+  })
+
+  it("requires multiple dated imagery frames when a minimum count is set", async () => {
+    const frame = (day: string) => ({
+      properties: { datetime: day },
+      assets: { visual: { href: "https://cdn.example/a.tif", type: "image/tiff" } }
+    })
+    const vector = {
+      properties: { datetime: "2024-01-01T00:00:00Z" },
+      assets: { data: { href: "s3://bucket/quakes.geojson", type: "application/geo+json" } }
+    }
+    expect(hasMappableTimelineFrame(frame("2024-01-01T00:00:00Z"))).toBe(true)
+    expect(hasMappableTimelineFrame(vector)).toBe(false)
+    const kept = await keepCollectionsWithSample(
+      [{ id: "single" }, { id: "series" }, { id: "vectors" }],
+      async (id) => {
+        if (id === "series") {
+          return [frame("2024-01-01T00:00:00Z"), frame("2024-01-02T00:00:00Z")]
+        }
+        if (id === "vectors") {
+          return [vector, { ...vector, properties: { datetime: "2024-01-02T00:00:00Z" } }]
+        }
+        return [frame("2024-01-01T00:00:00Z")]
+      },
+      hasMappableTimelineFrame,
+      2,
+      2
+    )
+    expect(kept.map((item) => item.id)).toEqual(["series"])
   })
 })
