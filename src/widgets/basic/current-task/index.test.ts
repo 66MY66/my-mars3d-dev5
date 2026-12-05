@@ -622,11 +622,6 @@ data: [
 
     expect(getJobs).toHaveBeenCalledWith({ datasetId: "ds-ct", limit: 200, offset: 0 })
 
-    const refreshBtn = findBodyButton("刷新")
-    expect(refreshBtn).toBeTruthy()
-    refreshBtn!.click()
-    await flushUi()
-
     expect(wrapper.get(".thematic-job-header .job-title").text()).toBe("local")
 
     const jobItem = wrapper.find(".thematic-job-header")

@@ -33,17 +33,6 @@
         <button
           type="button"
           class="panel-toolbar-btn"
-          :class="{ 'is-active': isBottomDocked }"
-          title="实时演示"
-          aria-label="实时演示"
-          @mousedown.stop
-          @click="toggleLiveDemo"
-        >
-          <mars-icon icon="eyes" width="16" />
-        </button>
-        <button
-          type="button"
-          class="panel-toolbar-btn"
           title="恢复默认"
           aria-label="恢复默认"
           @mousedown.stop
@@ -144,6 +133,7 @@
           </div>
         </section>
 
+        <div class="lower-row">
         <article v-if="currentItem" class="panel-card now-card">
           <div class="now-copy">
             <div class="now-kicker">当前帧</div>
@@ -191,6 +181,7 @@
             <span class="opacity-text">{{ opacityValue }}%</span>
           </label>
         </section>
+        </div>
       </div>
     </div>
 
@@ -277,10 +268,11 @@ import useLifecycle from "@mars/common/uses/use-lifecycle"
 import { useWidget } from "@mars/common/store/widget"
 import * as mapWork from "./map"
 import { POPUP_PANEL_RESIZE_HANDLES } from "@mars/common/constants/popup-resize-handles"
-import { getCollections as getRemoteCollections, getCollection, getItems, getLocalManifests } from "../dataset-repository/services/eoapi-datasets"
+import { getCollections as getRemoteCollections, getCollection, getLocalManifests } from "../dataset-repository/services/eoapi-datasets"
+import { getTimelineItems, getTimelineOpacity, THERMAL_EVOLUTION_COLLECTION } from "./datasets"
 import { StacCollection, StacItem } from "../dataset-repository/types/eoapi-types"
 import { findNextAvailableFrameIndex, getTimelineStatusText } from "./status"
-import { hasTimelinePlayableItem, keepCollectionsWithSample } from "../imagery-catalog"
+import { hasMappableTimelineFrame, hasTimelinePlayableItem, keepCollectionsWithSample } from "../imagery-catalog"
 
 // 生命周期钩子
 useLifecycle(mapWork)
@@ -301,7 +293,7 @@ const emit = defineEmits(["update:visible"])
 // ============ 状态变量 ============
 const dialogVisible = ref(!!props.visible)
 const floatingPanelMountKey = ref(0)
-const isBottomDocked = ref(false)
+const isBottomDocked = ref(true)
 
 /** 浮动弹窗初始宽度；最小宽度需完整展示标题栏与工具按钮 */
 const FLOATING_PANEL_WIDTH = 680
@@ -594,38 +586,6 @@ function cleanupMapDockLayout() {
   mapWork.resizeMapView?.()
 }
 
-function toggleLiveDemo() {
-  if (isBottomDocked.value) {
-    isBottomDocked.value = false
-    if (savedFloatingPanel.value) {
-      panelState.width = Math.max(FLOATING_PANEL_MIN_WIDTH, savedFloatingPanel.value.width)
-      panelState.height = Math.max(FLOATING_PANEL_MIN_HEIGHT, savedFloatingPanel.value.height)
-      panelState.position = { ...savedFloatingPanel.value.position }
-    } else {
-      applyCenteredLayout()
-    }
-    $message("已退出实时演示")
-  } else {
-    persistDialogBox()
-    savedFloatingPanel.value = {
-      width: Math.max(FLOATING_PANEL_MIN_WIDTH, Number(panelState.width) || FLOATING_PANEL_WIDTH),
-      height: Math.max(FLOATING_PANEL_MIN_HEIGHT, Number(panelState.height)),
-      position: { ...panelState.position }
-    }
-    isBottomDocked.value = true
-    $message("已进入实时演示")
-  }
-  persistStateToStorage()
-  nextTick(() => {
-    bindPanelFrontListener()
-    if (!isBottomDocked.value) {
-      syncFloatingDialogLayout()
-    }
-    updateMapDockLayout()
-    bindDockResizeObserver()
-  })
-}
-
 function handleReset() {
   stopPlay()
   granularity.value = "day"
@@ -654,14 +614,11 @@ watch(
   (value, prev) => {
     dialogVisible.value = !!value
     if (value) {
-      isBottomDocked.value = false
-      applyFloatingPanelLayout()
+      isBottomDocked.value = true
       if (prev === false) {
         floatingPanelMountKey.value += 1
       }
       nextTick(() => {
-        cleanupMapDockLayout()
-        syncFloatingDialogLayout()
         updateMapDockLayout()
         bindDockResizeObserver()
       })
@@ -763,11 +720,9 @@ const rangeLabel = computed(() => {
 
 onMounted(async () => {
   mapWork.eventTarget.on("frameUnavailable", handleFrameUnavailable)
-  isBottomDocked.value = false
-  applyFloatingPanelLayout()
+  isBottomDocked.value = true
   await loadCollections()
   await restoreStateFromStorage().catch(() => {})
-  applyFloatingPanelLayout()
   bindPanelFrontListener()
   nextTick(() => {
     updateMapDockLayout()
@@ -782,6 +737,7 @@ function bindPanelFrontListener() {
 
 async function loadCollections() {
   loadingCollections.value = true
+  collections.value = []
   try {
     const locals = getLocalManifests().map((x) => x.datasetId).filter((x) => String(x || "").startsWith("local_"))
     const localCollections: StacCollection[] = []
@@ -805,17 +761,23 @@ async function loadCollections() {
       seen.add(id)
       return true
     })
-    collections.value = await keepCollectionsWithSample(merged, async (id) => {
-      const sample = await getItems(id, { limit: 20 })
+    const playable = await keepCollectionsWithSample(merged.filter((c) => c.id !== THERMAL_EVOLUTION_COLLECTION.id), async (id) => {
+      const sample = await getTimelineItems(id, { limit: 20 })
       return sample.success && Array.isArray(sample.data) ? sample.data : []
-    }, hasTimelinePlayableItem)
+    }, hasMappableTimelineFrame, 4, 2)
+    const thermalSample = await getTimelineItems(THERMAL_EVOLUTION_COLLECTION.id, { limit: 20 }).catch(() => ({ success: false, data: [] as never[] }))
+    const thermalFrames = thermalSample.success && Array.isArray(thermalSample.data) ? thermalSample.data : []
+    const thermal = thermalFrames.filter((item) => hasMappableTimelineFrame(item)).length >= 2
+      ? [THERMAL_EVOLUTION_COLLECTION]
+      : []
+    collections.value = [...thermal, ...playable]
   } catch {
   } finally {
     loadingCollections.value = false
   }
 }
 
-async function handleCollectionChange(collectionId: string | undefined) {
+async function handleCollectionChange(collectionId: string | undefined, restoredOpacity?: unknown) {
   unavailableFrameIds.clear()
   if (!collectionId) {
     selectedCollection.value = undefined
@@ -837,8 +799,9 @@ async function handleCollectionChange(collectionId: string | undefined) {
   progressValue.value = 0
 
   loadingItems.value = true
+  opacityValue.value = getTimelineOpacity(collectionId, restoredOpacity)
   try {
-    const result = await getItems(collectionId, { limit: 200 })
+    const result = await getTimelineItems(collectionId, { limit: 200 })
     const rows = result.success && Array.isArray(result.data) ? result.data : []
     items.value = rows.filter((item) => hasTimelinePlayableItem(item))
     updateTimeRangeFromItems()
@@ -1017,6 +980,7 @@ function tryLoadFrame(index: number): boolean {
   )
 
   if (success) {
+    mapWork.setTimelineOpacity(opacityValue.value / 100)
     // 飞到影像范围（如果有 bbox）
     if (item.bbox && item.bbox.length >= 4) {
       mapWork.flyToBbox(item.bbox as [number, number, number, number], 0.5)
@@ -1344,7 +1308,6 @@ function formatDateTime(datetime: string): string {
 
 function handleClose() {
   stopPlay()
-  isBottomDocked.value = false
   cleanupMapDockLayout()
   mapWork.clearTimelineLayer()
   disable("eoapi-timeline-player")
@@ -1504,7 +1467,7 @@ async function restoreStateFromStorage() {
   }
   if (parsed.selectedCollection) {
     selectedCollection.value = parsed.selectedCollection
-    await handleCollectionChange(parsed.selectedCollection)
+    await handleCollectionChange(parsed.selectedCollection, parsed.opacityValue)
   }
 }
 
@@ -1871,11 +1834,27 @@ defineExpose({
   }
 
   .source-row,
-  .now-card,
-  .settings-card,
   .loading-state,
-  .empty-state {
+  .empty-state,
+  .lower-row {
     flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .lower-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .lower-row .now-card,
+  .lower-row .settings-card {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+    max-width: none;
+    box-sizing: border-box;
   }
 
   .source-row .field-label {
@@ -1907,6 +1886,18 @@ defineExpose({
   .now-card {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
+  }
+
+  .now-card .id,
+  .now-card .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .now-card .meta-actions,
+  .now-card .action-group {
+    min-width: 0;
   }
 
   .range-hint {

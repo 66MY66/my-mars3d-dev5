@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest"
 import { activateDefaultBasemap } from "./default-basemap"
 
 describe("activateDefaultBasemap", () => {
-  it("activates the online Gaode imagery instead of the similarly named local entry", () => {
+  it("activates Baidu imagery instead of the local Gaode entry", () => {
     let selectedBasemap = "local-runtime-id"
     let renderRequests = 0
     let clockTicks = 0
     const basemaps = [
       { id: "local-runtime-id", name: "高德影像(本地)", show: true, isAdded: true },
-      { id: "online-runtime-id", name: "高德影像", show: false, isAdded: false }
+      { id: "online-runtime-id", name: "百度影像", show: false, isAdded: false }
     ]
     const map = {
       getBasemaps: () => basemaps,

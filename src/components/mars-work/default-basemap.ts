@@ -1,4 +1,4 @@
-export const DEFAULT_BASEMAP_NAME = "高德影像"
+export const DEFAULT_BASEMAP_NAME = "百度影像"
 
 export function activateDefaultBasemap(map: any): boolean {
   if (!map || typeof map.getBasemaps !== "function") {
